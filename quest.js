@@ -1,0 +1,463 @@
+"use strict";
+
+window.vocabQuest = (() => {
+  const chapters = [
+    { title: "Harvest the lower terraces", zone: "Lower Market", mode: "grain", job: "Harvest", sky: "#dfaa83", ridge: "#9e7582", far: "#776982", ground: "#6f7547", plot: "#535837", light: "#fbd282" },
+    { title: "Plant the hillside orchard", zone: "Ember Steps", mode: "tree", job: "Plant", sky: "#c897a5", ridge: "#9d7f96", far: "#706b88", ground: "#606d54", plot: "#485842", light: "#efac9b" },
+    { title: "Rebuild the old footbridge", zone: "Old Viaduct", mode: "bridge", job: "Build", sky: "#99aac6", ridge: "#7c92b2", far: "#676d8f", ground: "#5f7971", plot: "#506963", light: "#f8cf9b" },
+    { title: "Deliver supplies across town", zone: "Orchard Terrace", mode: "cart", job: "Deliver", sky: "#d79d8f", ridge: "#9a738b", far: "#74617a", ground: "#897262", plot: "#624b52", light: "#ffe092" },
+    { title: "Light the archive road", zone: "Archive Road", mode: "lamp", job: "Light", sky: "#60587d", ridge: "#535172", far: "#474769", ground: "#4a5264", plot: "#363d53", light: "#ffd286" },
+    { title: "Restore the Grand Archive", zone: "Grand Archive", mode: "archive", job: "Restore", sky: "#514972", ridge: "#635579", far: "#4a486b", ground: "#535068", plot: "#3d3a51", light: "#fff09a" }
+  ];
+  const storageKey = "lamplight-vocab-pace-v1";
+  const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+  const section = document.querySelector("#live-quest");
+  const width = 420;
+  const height = 178;
+  const checkpoints = 36;
+  const clamp = (number, min, max) => Math.min(max, Math.max(min, number));
+  const lookup = (selector) => section.querySelector(selector);
+  const chapterFor = (list) => chapters[Math.min(chapters.length - 1, Math.floor((list - 1) / 5))];
+  const defaults = { minutes: 10, elapsed: 0, started: null };
+  let saved = readStorage();
+  let list = null;
+  let finishCallback;
+  let pace = { ...defaults };
+  let canvas;
+  let ctx;
+  let frame = 0;
+  let lastPaint = 0;
+  let celebration = null;
+  let visible = true;
+  let lastScrub = 0;
+  let scrubTimer;
+  let finale = false;
+
+  function readStorage() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(storageKey));
+      return parsed && typeof parsed.lists === "object" && parsed.lists ? parsed : { lists: {} };
+    } catch {
+      return { lists: {} };
+    }
+  }
+
+  function restorePace(number) {
+    const value = saved.lists[number];
+    if (!value || !Number.isInteger(value.minutes) || value.minutes < 1 || value.minutes > 120 ||
+        !Number.isFinite(value.elapsed) || value.elapsed < 0) {
+      return { ...defaults, minutes: number === 26 ? 25 : 10 };
+    }
+    return { minutes: value.minutes, elapsed: clamp(value.elapsed, 0, value.minutes * 60),
+      started: Number.isFinite(value.started) && value.started <= Date.now() ? value.started : null };
+  }
+
+  function persist() {
+    if (list) saved.lists[list] = { ...pace };
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(saved));
+      if (lookup(".quest-storage")) lookup(".quest-storage").hidden = true;
+    } catch {
+      if (lookup(".quest-storage")) lookup(".quest-storage").hidden = false;
+    }
+  }
+
+  function seconds() {
+    const running = pace.started === null ? 0 : Math.max(0, (Date.now() - pace.started) / 1000);
+    return clamp(pace.elapsed + running, 0, pace.minutes * 60);
+  }
+
+  function setProgress(elapsed, running) {
+    pace.elapsed = clamp(elapsed, 0, pace.minutes * 60);
+    pace.started = running && pace.elapsed < pace.minutes * 60 ? Date.now() : null;
+    persist();
+    repaint(performance.now());
+    requestFrame();
+  }
+
+  const motion = () => typeof saved.motion === "boolean" ? saved.motion : !motionQuery.matches;
+  const clock = (secondsLeft) => {
+    const total = Math.max(0, Math.ceil(secondsLeft));
+    return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+  };
+
+  function mount(next, onFinish, allComplete) {
+    finishCallback = onFinish;
+    if (next === list && allComplete === finale) return;
+    clearTimeout(scrubTimer);
+    if (list) persist();
+    if (celebration && next !== celebration.list + 1 && !(allComplete && celebration.list === 26)) {
+      celebration = null;
+    }
+    list = next;
+    finale = allComplete;
+    section.hidden = !next && !allComplete;
+    canvas = null;
+    ctx = null;
+    if (!next) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      section.innerHTML = allComplete ? '<div class="quest-finale"><p class="eyebrow">VOCABULARY EXPEDITION COMPLETE</p><h2>The Grand Archive is open</h2><p class="muted">All 25 lists and the final 250-word review are recorded on your trail.</p></div><div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="The restored Grand Archive"></canvas></div>' : "";
+      if (allComplete) {
+        canvas = lookup("canvas");
+        ctx = canvas.getContext("2d");
+        repaint(performance.now());
+        requestFrame();
+      }
+      return;
+    }
+    pace = restorePace(next);
+    const chapter = chapterFor(next);
+    const words = next === 26 ? "250 words · Final list" : "50 words";
+    section.innerHTML = '<header class="quest-header"><div><p class="eyebrow">VOCABULARY · LIST ' + next +
+      ' OF 26 · ' + chapter.zone.toUpperCase() + '</p><h2>' + chapter.title + '</h2><p>' + words +
+      '</p></div><div class="quest-config"><label>Plan <input class="quest-minutes" type="number" min="1" max="120" step="1" required aria-label="Planned minutes for this list"> min</label>' +
+      '<button class="outline quest-motion" type="button"></button></div></header>' +
+      '<div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="' + chapter.title + ' game scene"></canvas><div class="quest-hud"></div><div class="quest-banner" role="status" hidden></div></div>' +
+      '<div class="quest-controls"><div class="quest-buttons"><button class="outline quest-play" type="button">Start</button><button class="outline quest-reset" type="button">Reset pace</button></div>' +
+      '<div class="quest-scrub"><label for="quest-seek">Adjust pace <span class="quest-clock"></span></label>' +
+      '<input type="range" min="0" max="1000" value="0" id="quest-seek"></div><button class="gold quest-finish" type="button">Finish list ' + next + '</button>' +
+      '<small class="quest-storage" hidden>Your browser could not save the pace settings.</small></div>';
+    canvas = lookup("canvas");
+    ctx = canvas.getContext("2d");
+    lookup(".quest-minutes").value = pace.minutes;
+    refreshMotionButton();
+    repaint(performance.now());
+    requestFrame();
+  }
+
+  function refreshMotionButton() {
+    const button = lookup(".quest-motion");
+    if (!button) return;
+    button.textContent = motion() ? "Motion on" : "Motion off";
+    button.setAttribute("aria-pressed", String(motion()));
+  }
+
+  function repaint(now) {
+    if (!ctx) return;
+    if (finale) {
+      const fireworks = celebration && now - celebration.started < 1200 ? (now - celebration.started) / 1200 : null;
+      if (fireworks === null) celebration = null;
+      draw(chapterFor(26), 1, now, fireworks);
+      return;
+    }
+    const elapsed = seconds();
+    const fraction = elapsed / (pace.minutes * 60);
+    if (fraction >= 1 && pace.started !== null) {
+      pace.elapsed = pace.minutes * 60;
+      pace.started = null;
+      persist();
+    }
+    const active = pace.started !== null;
+    const chapter = chapterFor(list);
+    const celebrating = celebration && now - celebration.started < 1200;
+    if (!celebrating) celebration = null;
+    const seek = lookup("#quest-seek");
+    if (Date.now() - lastScrub > 110) seek.value = Math.round(fraction * 1000);
+    const percent = Math.round(fraction * 100);
+    const valueText = percent + "% of planned pace";
+    if (seek.getAttribute("aria-valuetext") !== valueText) seek.setAttribute("aria-valuetext", valueText);
+    const time = clock(pace.minutes * 60 - elapsed) + " left";
+    const readout = lookup(".quest-clock");
+    if (readout.textContent !== time) readout.textContent = time;
+    const play = lookup(".quest-play");
+    const playText = active ? "Pause" : elapsed > 0 ? "Resume" : "Start";
+    if (play.textContent !== playText) play.textContent = playText;
+    play.disabled = fraction >= 1;
+    const hud = lookup(".quest-hud");
+    const status = fraction >= 1 ? "Pace reached · finish when ready" :
+      active ? chapter.zone + " · In motion" : elapsed ? "Paused" : "Ready to set out";
+    if (hud.textContent !== status) hud.textContent = status;
+    const banner = lookup(".quest-banner");
+    banner.hidden = !celebrating;
+    lookup(".quest-finish").disabled = Boolean(celebrating);
+    if (celebrating) {
+      banner.textContent = "List " + celebration.list + " complete!";
+      draw(chapterFor(celebration.list), 1, now, (now - celebration.started) / 1200);
+    } else {
+      draw(chapter, fraction, now, null);
+    }
+  }
+
+  function requestFrame() {
+    if (frame || !ctx || !visible || section.hidden || document.hidden) return;
+    frame = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    frame = 0;
+    if (!ctx || !visible || section.hidden || document.hidden) return;
+    if (now - lastPaint >= (motion() ? 28 : 200)) {
+      repaint(now);
+      lastPaint = now;
+    }
+    if (motion() || pace.started !== null || celebration) requestFrame();
+  }
+
+  section.addEventListener("click", (event) => {
+    const button = event.target.closest("button");
+    if (!button || !list) return;
+    if (button.matches(".quest-play")) setProgress(seconds(), pace.started === null);
+    if (button.matches(".quest-reset")) setProgress(0, false);
+    if (button.matches(".quest-motion")) {
+      saved.motion = !motion();
+      if (!saved.motion) celebration = null;
+      persist();
+      refreshMotionButton();
+      repaint(performance.now());
+      requestFrame();
+    }
+    if (button.matches(".quest-finish")) {
+      const finished = list;
+      const previous = { ...pace };
+      pace = { ...pace, elapsed: seconds(), started: null };
+      celebration = motion() ? { list: finished, started: performance.now() } : null;
+      if (!finishCallback()) {
+        pace = previous;
+        celebration = null;
+        return;
+      }
+      lookup(".quest-play")?.focus({ preventScroll: true });
+    }
+  });
+
+  section.addEventListener("change", (event) => {
+    if (!event.target.matches(".quest-minutes")) return;
+    if (!event.target.reportValidity()) {
+      event.target.value = pace.minutes;
+      return;
+    }
+    const previous = seconds() / (pace.minutes * 60);
+    const running = pace.started !== null;
+    pace.minutes = event.target.valueAsNumber;
+    setProgress(previous * pace.minutes * 60, running);
+  });
+
+  section.addEventListener("input", (event) => {
+    if (!event.target.matches("#quest-seek")) return;
+    lastScrub = Date.now();
+    pace.elapsed = event.target.valueAsNumber / 1000 * pace.minutes * 60;
+    pace.started = pace.started !== null && pace.elapsed < pace.minutes * 60 ? Date.now() : null;
+    repaint(performance.now());
+    clearTimeout(scrubTimer);
+    scrubTimer = setTimeout(persist, 125);
+    requestFrame();
+  });
+
+  section.addEventListener("change", (event) => {
+    if (event.target.matches("#quest-seek")) persist();
+  });
+
+  const observer = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) {
+      repaint(performance.now());
+      requestFrame();
+    }
+  });
+  observer.observe(section);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) persist();
+    else {
+      repaint(performance.now());
+      requestFrame();
+    }
+  });
+  motionQuery.addEventListener("change", () => {
+    refreshMotionButton();
+    repaint(performance.now());
+    requestFrame();
+  });
+
+  function rect(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function polygon(points, color) {
+    ctx.beginPath();
+    for (const [x, y] of points) ctx.lineTo(Math.round(x), Math.round(y));
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function trailPoint(step, mode) {
+    if (mode === "bridge") return [24 + step / checkpoints * 364, 123 + Math.sin(step / checkpoints * Math.PI) * 12];
+    const strip = Math.min(3, Math.floor(step / 9));
+    const along = (step - strip * 9) / 9;
+    const ends = [35 - strip * 3, 365 + strip * 6];
+    return [ends[0] + (strip % 2 ? 1 - along : along) * (ends[1] - ends[0]), 89 + strip * 21];
+  }
+
+  function avatarPoint(step, mode) {
+    if (mode === "bridge") return trailPoint(step, mode);
+    const left = Math.floor(step);
+    const from = trailPoint(left, mode);
+    const next = trailPoint(Math.min(checkpoints, left + 1), mode);
+    const fraction = step - left;
+    return [from[0] + (next[0] - from[0]) * fraction, from[1] + (next[1] - from[1]) * fraction];
+  }
+
+  function building(x, y, chapter, large = false) {
+    const w = large ? 47 : 29;
+    const h = large ? 29 : 18;
+    rect(x, y - h, w, h, "#756379");
+    rect(x + w - 6, y - h, 7, h, "#53475d");
+    polygon([[x - 4, y - h], [x + w / 2, y - h - (large ? 15 : 9)], [x + w + 4, y - h], [x + w, y - h + 3], [x, y - h + 3]], "#4b364f");
+    rect(x + 4, y - h + 6, 4, 5, chapter.light);
+    rect(x + w - 12, y - h + 6, 4, 5, chapter.light);
+    rect(x + w / 2 - 3, y - 9, 6, 9, "#3c3146");
+  }
+
+  function landscape(chapter, t) {
+    rect(0, 0, width, height, chapter.sky);
+    const moonX = chapter.mode === "bridge" ? 57 : 336;
+    rect(moonX - 6, 13, 26, 26, "#f5cca33b");
+    rect(moonX - 3, 16, 20, 20, "#f5cca34e");
+    rect(moonX, 19, 14, 14, chapter.light);
+    if (chapter.mode === "lamp" || chapter.mode === "archive") {
+      for (let index = 0; index < 29; index += 1) {
+        rect((index * 47 + 9) % width, (index * 17) % 53, 1, 1, Math.sin(t * 2 + index) > 0 ? "#f4dcb5" : "#9a84a4");
+      }
+    }
+    for (let index = 0; index < 5; index += 1) {
+      const x = ((index * 103 + t * (1 + index * .15)) % (width + 60)) - 45;
+      const y = 9 + (index * 13) % 34;
+      rect(x, y + 3, 29, 4, "#ffe5cf50");
+      rect(x + 7, y, 15, 4, "#ffe5cf64");
+    }
+    polygon([[0, 69], [33, 40], [74, 53], [114, 28], [151, 47], [190, 35], [227, 59], [280, 37], [321, 55], [364, 37], [420, 67], [420, 113], [0, 113]], chapter.ridge);
+    polygon([[0, 73], [57, 64], [91, 51], [126, 65], [176, 54], [231, 71], [289, 53], [331, 64], [388, 52], [420, 64], [420, 108], [0, 108]], chapter.far);
+    polygon([[0, 72], [75, 76], [155, 69], [232, 81], [299, 70], [420, 75], [420, 178], [0, 178]], chapter.ground);
+    building(15, 83, chapter);
+    building(379, 84, chapter, chapter.mode === "archive");
+    for (let index = 0; index < 5; index += 1) {
+      const x = ((index * 71 + t * (7 + index)) % (width + 18)) - 9;
+      const y = 29 + index * 5 + Math.sin(t * 2 + index) * 2;
+      const wing = Math.floor(t * 7 + index) % 2 ? 2 : -1;
+      rect(x - 2, y + wing, 2, 1, "#422f50");
+      rect(x, y, 2, 1, "#422f50");
+      rect(x + 2, y + wing, 2, 1, "#422f50");
+    }
+
+    if (chapter.mode === "bridge") {
+      polygon([[70, 82], [152, 82], [224, 92], [330, 81], [369, 94], [391, 178], [48, 178]], "#436887");
+      polygon([[90, 91], [194, 104], [302, 90], [352, 96], [373, 178], [67, 178]], "#527d9b");
+      for (let index = 0; index < 29; index += 1) {
+        const x = 78 + (index * 51 + t * 9) % 273;
+        const y = 100 + (index * 13) % 75;
+        rect(x, y, 5 + index % 7, 1, "#91c2cc77");
+      }
+    } else {
+      for (let row = 0; row < 4; row += 1) {
+        const y = 89 + row * 21;
+        polygon([[23 - row * 3, y - 5], [376 + row * 5, y - 5], [389 + row * 5, y + 6], [13 - row * 3, y + 6]], chapter.plot);
+        rect(30 - row * 3, y + 5, 351 + row * 8, 1, "#ccb99366");
+      }
+    }
+    for (let index = 0; index < 65; index += 1) {
+      const x = (index * 73 + 11) % width;
+      const y = 81 + (index * 17) % 97;
+      if (chapter.mode === "bridge" && x > 70 && x < 363) continue;
+      if (chapter.mode !== "bridge" && (y - 89 + 105) % 21 < 7) continue;
+      rect(x, y, 2, 1, index % 4 ? "#dcb99637" : chapter.light);
+    }
+  }
+
+  function prop(chapter, index, done, t) {
+    const [x, y] = trailPoint(index + .12, chapter.mode);
+    if (chapter.mode === "grain") {
+      if (done) {
+        rect(x - 3, y - 3, 7, 3, "#b68961");
+        rect(x - 1, y - 4, 4, 1, "#e7ae69");
+        return;
+      }
+      for (let strand = -1; strand <= 1; strand += 1) {
+        const wind = Math.sin(t * 3 + index + strand) > .1 ? 1 : 0;
+        rect(x + strand * 3, y - 8 + strand * strand, 1, 8, "#b69049");
+        rect(x + strand * 3 + wind, y - 11 + strand * strand, 2, 4, chapter.light);
+      }
+    } else if (chapter.mode === "tree") {
+      if (!done) {
+        rect(x - 3, y - 1, 6, 2, "#2c3333");
+        return;
+      }
+      rect(x, y - 7, 2, 8, "#805d49");
+      rect(x - 3, y - 11, 8, 6, "#62875c");
+      rect(x - 1, y - 13, 4, 4, "#96ab6a");
+      rect(x + 3, y - 8, 2, 2, chapter.light);
+    } else if (chapter.mode === "bridge") {
+      rect(x - 1, y + 1, 2, 9, done ? "#563c46" : "#75979d");
+      if (done) {
+        rect(x - 1, y - 4, 11, 5, "#a97259");
+        rect(x, y - 5, 9, 2, chapter.light);
+      }
+    } else if (chapter.mode === "cart") {
+      rect(x - 3, y - 5, 7, 6, done ? "#d2a073" : "#846660");
+      rect(x - 2, y - 4, 5, 1, done ? chapter.light : "#ac8779");
+      if (done) rect(x, y - 6, 2, 3, "#63454e");
+    } else {
+      const archive = chapter.mode === "archive";
+      rect(x - 1, y - 8, 2, 9, "#302a47");
+      rect(x - 3, y - 12, 6, 6, "#3b304d");
+      if (done) {
+        rect(x - 7, y - 16, 14, 15, "#ffbd6e20");
+        rect(x - 5, y - 14, 10, 11, "#ffbd6e38");
+      }
+      rect(x - 2, y - 11, 4, 4, done ? chapter.light : "#74617d");
+      if (archive) rect(x - 4, y - 2, 8, 3, "#8c685d");
+    }
+  }
+
+  function sprite(x, y, chapter, t, walking, direction) {
+    const step = walking ? Math.floor(t * 10) % 3 - 1 : 0;
+    const bob = step === 0 ? 0 : -1;
+    rect(x - 7, y + 2, 15, 3, "#25233b5e");
+    if (chapter.mode === "cart") {
+      rect(x - direction * 10 - 6, y - 6, 12, 7, "#ad6b55");
+      rect(x - direction * 10 - 5, y - 9, 10, 4, "#c38d61");
+      rect(x - direction * 10 - 4, y - 1, 3, 4, "#3d3046");
+      rect(x - direction * 10 + 2, y - 1, 3, 4, "#3d3046");
+      rect(x - direction * 7, y - 4, 6, 1, "#513647");
+    }
+    rect(x - 3 + step, y - 4, 2, 6, "#342b47");
+    rect(x + 2 - step, y - 4, 2, 6, "#342b47");
+    rect(x - 4, y - 11 + bob, 9, 8, "#8e4f63");
+    rect(x - 3, y - 16 + bob, 7, 6, "#ffc295");
+    rect(x - 5, y - 17 + bob, 11, 2, "#3e2e4f");
+    rect(x - 3, y - 20 + bob, 7, 4, "#604561");
+    rect(x + 3 * direction, y - 14 + bob, 1, 2, "#3d3143");
+    rect(x - 4, y - 11 + bob, 8, 2, chapter.light);
+    rect(x + direction * 6, y - 9 + step, 2, 6, "#6d4d55");
+    rect(x + direction * 7, y - 11 + step, 3, 2, chapter.light);
+  }
+
+  function particles(x, y, chapter, t, celebrationPhase) {
+    const count = celebrationPhase === null ? 6 : 48;
+    for (let index = 0; index < count; index += 1) {
+      const phase = celebrationPhase ?? (t * .9 + index / count) % 1;
+      const angle = index * 2.4;
+      const radius = phase * (celebrationPhase === null ? 20 : 80 + index % 11 * 5);
+      const px = x + Math.cos(angle) * radius;
+      const py = y - 9 + Math.sin(angle) * radius * .53 - phase * 15;
+      rect(px, py, index % 5 ? 2 : 3, 2, index % 2 ? chapter.light : "#ffb293");
+    }
+  }
+
+  function draw(chapter, fraction, now, celebrationPhase) {
+    const t = motion() ? now / 1000 : 0;
+    landscape(chapter, t);
+    const step = fraction * checkpoints;
+    for (let index = 0; index < checkpoints; index += 1) {
+      prop(chapter, index, index + .85 <= step, t);
+    }
+    const [x, y] = avatarPoint(step, chapter.mode);
+    const direction = chapter.mode === "bridge" || Math.min(3, Math.floor(step / 9)) % 2 === 0 ? 1 : -1;
+    const active = motion() && (pace.started !== null || Date.now() - lastScrub < 450 || celebrationPhase !== null);
+    sprite(x, y, chapter, t, active, direction);
+    if (active) particles(x, y, chapter, t, celebrationPhase);
+  }
+
+  return { mount };
+})();

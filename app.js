@@ -71,11 +71,22 @@ let filter = "open";
 let editingId = null;
 let activeId = null;
 let toastTimer;
+let undoProgress = null;
+let freshCheckpoint = null;
 
-function notify(message) {
-  $("#toast").textContent = message;
+function notify(message, undo = null) {
+  const toast = $("#toast");
+  undoProgress = undo;
+  toast.hidden = false;
+  $("#toast span").textContent = message;
+  $("#undo-progress").hidden = !undo;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("#toast").textContent = ""; }, 5500);
+  toastTimer = setTimeout(() => {
+    toast.hidden = true;
+    $("#toast span").textContent = "";
+    if ($("#session-undo")) $("#session-undo").hidden = true;
+    undoProgress = null;
+  }, undo ? 10000 : 5500);
 }
 
 function save(next) {
@@ -125,18 +136,28 @@ function taskRow(task, index) {
   const status = [examFor(task)?.name, task.day && formatDate(task.day), task.difficulty, task.progress + "/" + task.total + " " + task.unit];
   if (done(task)) status.push(task.reward);
   if (!done(task) && blockers(task).length) status.push("Suggested after " + blockers(task).map((item) => item.title).join(", "));
-  return '<article class="task ' + (done(task) ? "done" : "") + '"><span class="number">' + (done(task) ? "✓" : String(index + 1).padStart(2, "0")) + '</span><button class="task-main" data-start="' + escapeHtml(task.id) + '"><strong>' + escapeHtml(task.title) + '</strong><small>' + escapeHtml(status.filter(Boolean).join(" · ")) + '</small></button><button class="edit outline" data-edit="' + escapeHtml(task.id) + '" aria-label="Edit ' + escapeHtml(task.title) + '">Edit</button></article>';
+  return '<article class="task ' + (done(task) ? "done" : "") + '"><span class="number">' + (done(task) ? "✓" : String(index + 1).padStart(2, "0")) + '</span><button class="task-main" data-start="' + escapeHtml(task.id) + '"><strong>' + escapeHtml(task.title) + '</strong><small>' + escapeHtml(status.filter(Boolean).join(" · ")) + '</small>' + taskMeter(task) + '</button>' + quickButton(task, true) + '<button class="edit outline" data-edit="' + escapeHtml(task.id) + '" aria-label="Edit ' + escapeHtml(task.title) + '">Edit</button></article>';
 }
 
 function render() {
   const completed = state.tasks.filter(done).length;
-  $("#city-status").textContent = completed + (completed === 1 ? " location restored" : " locations restored") + (tramReady() ? " · Tram running" : "");
+  const vocabulary = taskFor("1");
+  const liveVocabulary = view === "expedition" && listsAreOriginal(vocabulary) && !done(vocabulary);
+  window.vocabQuest.mount(liveVocabulary ? vocabulary.progress + 1 : null, () => {
+    const current = taskFor("1");
+    return listsAreOriginal(current) && !done(current) && recordProgress(current, current.progress + 1, current.note, true);
+  }, view === "expedition" && listsAreOriginal(vocabulary) && done(vocabulary));
+  const lamps = listsAreOriginal(vocabulary) ? vocabulary.progress + (vocabulary.progress === 1 ? " lantern lit · " : " lanterns lit · ") : "";
+  $("#city-status").textContent = lamps + completed + (completed === 1 ? " location restored" : " locations restored") + (tramReady() ? " · Tram running" : "");
   $("#dates").innerHTML = [...state.exams].sort((a, b) => a.date.localeCompare(b.date)).map((exam) => '<div class="exam-chip"><strong>' + escapeHtml(exam.name) + '</strong><span>' + escapeHtml(formatDate(exam.date)) + '</span></div>').join("");
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.classList.toggle("selected", button.dataset.view === view);
     button.setAttribute("aria-pressed", String(button.dataset.view === view));
   });
-  drawCity(completed, tramReady());
+  const tram = tramReady();
+  $(".city-tram").hidden = !tram;
+  const light = state.tasks.reduce((sum, task) => sum + task.progress / task.total, 0);
+  drawCity(completed, tram, light, lightPosition());
   if (view === "journal") {
     $("#content").innerHTML = '<div class="section-head"><div><h2>Expedition journal</h2><p class="muted">The work behind every discovery.</p></div></div><section class="card">' + (state.journal.length ? [...state.journal].reverse().map((entry) =>
       '<article class="journal-entry"><small>' + escapeHtml(formatDate(entry.date)) + ' · ' + (entry.reward ? "Location restored" : "Checkpoint") + '</small><h3>' + escapeHtml(entry.title) + '</h3><div class="reward">' + escapeHtml(entry.reward || entry.progress) + '</div>' + (entry.note ? '<p>' + escapeHtml(entry.note) + '</p>' : '') + '</article>').join("") : '<p class="muted">Your completed tasks and saved checkpoints will appear here.</p>') + '</section>';
@@ -144,11 +165,12 @@ function render() {
   }
   const tasks = state.tasks.filter((task) => filter === "all" || (filter === "done" ? done(task) : filter === "today" ? !done(task) && (!task.day || task.day <= today()) : !done(task)));
   const next = recommend();
+  const trailTask = vocabulary && !done(vocabulary) ? vocabulary : next || vocabulary;
   const milestones = tramTasks();
   const tramCount = milestones.filter(done).length;
   const tabs = [["open", "Open"], ["today", "Available today"], ["done", "Completed"], ["all", "All tasks"]];
-  $("#content").innerHTML = '<div class="columns"><section><div class="section-head"><div><h2>Your route</h2><p class="muted">' + completed + ' of ' + state.tasks.length + ' tasks completed</p></div><button class="gold" id="add-task">+ Add task</button></div><div class="view-filters" aria-label="Task filters">' + tabs.map(([id, label]) => '<button aria-pressed="' + (filter === id) + '" class="' + (filter === id ? "selected" : "") + '" data-filter="' + id + '">' + label + '</button>').join("") + '</div>' + (tasks.length ? tasks.map((task) => taskRow(task, state.tasks.indexOf(task))).join("") : '<p class="empty card">No tasks in this view.</p>') +
-    '</section><aside class="sidebar"><section class="card featured"><div class="eyebrow">RECOMMENDED NEXT</div>' + (next ? '<h2>' + escapeHtml(next.title) + '</h2><small>' + escapeHtml(reason(next)) + '</small><p>' + escapeHtml(next.note || next.detail || "Choose a concrete finish line and begin.") + '</p><div class="reward">✦ &nbsp; ' + escapeHtml(next.reward) + '</div><button class="gold" data-start="' + escapeHtml(next.id) + '">' + (next.progress || next.note ? "Resume expedition" : "Start expedition") + '</button>' : '<h2>Your route is clear</h2><p class="muted">Add a task or choose one from your route.</p>') +
+  $("#content").innerHTML = (trailTask ? trailPanel(trailTask) : "") + cityMap() + '<div class="columns"><section><div class="section-head"><div><h2>Your route</h2><p class="muted">' + completed + ' of ' + state.tasks.length + ' tasks completed</p></div><button class="gold" id="add-task">+ Add task</button></div><div class="view-filters" aria-label="Task filters">' + tabs.map(([id, label]) => '<button aria-pressed="' + (filter === id) + '" class="' + (filter === id ? "selected" : "") + '" data-filter="' + id + '">' + label + '</button>').join("") + '</div>' + (tasks.length ? tasks.map((task) => taskRow(task, state.tasks.indexOf(task))).join("") : '<p class="empty card">No tasks in this view.</p>') +
+    '</section><aside class="sidebar"><section class="card featured"><div class="eyebrow">RECOMMENDED NEXT</div>' + (next ? '<h2>' + escapeHtml(next.title) + '</h2><small>' + escapeHtml(reason(next)) + '</small><p>' + escapeHtml(next.note || next.detail || "Choose a concrete finish line and begin.") + '</p><div class="reward">✦ &nbsp; ' + escapeHtml(next.reward) + '</div><button class="outline" data-start="' + escapeHtml(next.id) + '">' + (next.progress || next.note ? "Resume expedition" : "Start expedition") + '</button>' + quickButton(next, true) : '<h2>Your route is clear</h2><p class="muted">Add a task or choose one from your route.</p>') +
     '</section><section class="card tram"><div class="eyebrow">CAMPAIGN MILESTONE</div><h2>' + (tramReady() ? "The tram is running" : "Restore the hillside tram") + '</h2><div class="bar" role="progressbar" aria-label="Tram restoration" aria-valuemin="0" aria-valuemax="' + (milestones.length || 1) + '" aria-valuenow="' + tramCount + '"><span style="--progress:' + (milestones.length ? tramCount / milestones.length * 100 : 0) + '%"></span></div><p class="muted">' + (milestones.length ? tramCount + " of " + milestones.length + " milestones complete" : "Choose tram milestones in the task editor.") + '</p><ul class="tram-list">' + milestones.map((task) => '<li><b>' + (done(task) ? "✓" : "◇") + '</b>' + escapeHtml(task.title) + '</li>').join("") + '</ul></section></aside></div>';
 }
 
@@ -259,8 +281,7 @@ $("#exam-form").addEventListener("submit", (event) => {
   }
 });
 
-function openSession(task) {
-  activeId = task.id;
+function fillSession(task) {
   $("#session-title").textContent = task.title;
   $("#session-detail").textContent = task.detail;
   $("#session-reward").textContent = "✦  " + task.reward + (done(task) ? " · Restored" : "");
@@ -270,10 +291,18 @@ function openSession(task) {
   form.elements.progress.max = task.total;
   $("#progress-label").firstChild.textContent = "Total completed so far (" + task.unit + ", up to " + task.total + ")";
   form.elements.note.value = task.note;
+  $("#session-trail").innerHTML = routeTiles(task) + quickButton(task) +
+    (undoProgress?.updated === task ? '<button type="button" class="outline" id="session-undo">Undo last step</button>' : "");
   $("#step").hidden = true;
   $("#one-more").hidden = done(task);
   $('[value="done"]', form).hidden = done(task);
   $('[value="checkpoint"]', form).textContent = done(task) ? "Save update" : "Save checkpoint";
+}
+
+function openSession(task) {
+  activeId = task.id;
+  $(".manual-progress").open = false;
+  fillSession(task);
   $("#session-dialog").showModal();
 }
 
@@ -304,19 +333,11 @@ $("#session-form").addEventListener("submit", (event) => {
   const progress = event.submitter?.value === "done" ? task.total : form.elements.progress.valueAsNumber;
   if (!Number.isInteger(progress) || progress < 0 || progress > task.total) return report(form.elements.progress, "Enter a whole number within the task total.");
   const note = form.elements.note.value.trim();
-  const updated = { ...task, progress, note };
-  const unlocked = done(updated) && !done(task);
-  const changed = progress !== task.progress || note !== task.note;
-  if (!changed) {
+  if (progress === task.progress && note === task.note) {
     $("#session-dialog").close();
     return;
   }
-  const wasReady = tramReady();
-  const tasks = state.tasks.map((item) => item.id === task.id ? updated : item);
-  if (save({ ...state, tasks, journal: [...state.journal, journalEntry(updated, unlocked ? task.reward : "")] })) {
-    $("#session-dialog").close();
-    notify(!wasReady && tramReady() ? "The hillside tram is running. Every milestone is complete." : unlocked ? task.reward + " restored." : "Checkpoint saved.");
-  }
+  if (recordProgress(task, progress, note)) $("#session-dialog").close();
 });
 
 document.addEventListener("input", (event) => event.target.setCustomValidity?.(""));
@@ -324,6 +345,8 @@ document.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button) return;
   if (button.classList.contains("close")) button.closest("dialog").close();
+  else if (button.id === "undo-progress" || button.id === "session-undo") undoLastCheckpoint();
+  else if (button.dataset.advance) advanceTask(button);
   else if (button.id === "add-task") openEditor();
   else if (button.dataset.edit) openEditor(taskFor(button.dataset.edit));
   else if (button.dataset.start) openSession(taskFor(button.dataset.start));
@@ -336,7 +359,149 @@ document.addEventListener("click", (event) => {
   }
 });
 
-function drawCity(restored, tram) {
+const chapterNames = ["Lower Market", "Ember Steps", "Old Viaduct", "Orchard Terrace", "Archive Road", "Grand Archive"];
+const siteIcons = ["▤", "⌂", "❋", "✥", "⚒", "ϟ", "✦", "◆"];
+
+function listsAreOriginal(task) {
+  return task?.id === "1" && task.unit === "lists" && task.total === 26;
+}
+
+function checkpointLabel(task, target) {
+  if (listsAreOriginal(task)) return target === 26 ? "Final 250-word list" : "List " + target;
+  const labels = { pages: "Page", entries: "Entry", lists: "List", words: "Word", topics: "Topic", questions: "Question" };
+  const unit = Object.hasOwn(labels, task.unit) ? labels[task.unit] : "Unit";
+  return unit + " " + target;
+}
+
+function quickButton(task, compact = false) {
+  if (done(task)) return "";
+  const unit = task.unit;
+  const singular = { lists: "list", pages: "page", entries: "entry", topics: "topic", words: "word", questions: "question" };
+  const label = Object.hasOwn(singular, unit) ? singular[unit] : "unit";
+  const text = listsAreOriginal(task) && task.progress === 25 ? "Finish final list" :
+    task.total === 1 ? "Complete task" : compact ? "+1 " + label : "Finish next " + label;
+  return '<button type="button" class="' + (compact ? "outline quick compact" : "gold quick") +
+    '" data-advance="' + escapeHtml(task.id) + '" aria-label="' + escapeHtml(text + " · " + task.title) + '">' + escapeHtml(text) + '</button>';
+}
+
+function taskMeter(task) {
+  const amount = task.progress / task.total * 100;
+  return '<span class="task-meter" aria-hidden="true"><i style="width:' + amount + '%"></i></span>';
+}
+
+function cityMap() {
+  if (!state.tasks.length) return "";
+  return '<section class="district-board" aria-labelledby="district-title">' +
+    '<div class="district-header"><h2 id="district-title">City map</h2><span class="muted">Choose a location to visit its study goal</span></div>' +
+    '<div class="district-track">' + state.tasks.map((task, index) => {
+      const phase = done(task) ? "Restored" : task.progress ? "In progress" : "Unlit";
+      return '<button class="district-stop ' + (done(task) ? "restored" : task.progress ? "started" : "") +
+        '" data-start="' + escapeHtml(task.id) + '" title="' + escapeHtml(task.title + " · " + phase) + '">' +
+        '<span class="district-icon" aria-hidden="true">' + siteIcons[index % siteIcons.length] + '</span><span class="district-name">' +
+        escapeHtml(task.reward.replace(/^The /, "")) + '</span>' + taskMeter(task) + '<small>' + phase + '</small></button>';
+    }).join("") + '</div></section>';
+}
+
+function routeTiles(task) {
+  const vocabulary = listsAreOriginal(task);
+  const markCount = Math.min(task.total, 12);
+  const milestones = vocabulary ? Array.from({ length: 26 }, (_, index) => index + 1) :
+    Array.from({ length: markCount }, (_, index) => Math.ceil((index + 1) * task.total / markCount));
+  const groups = vocabulary ? chapterNames.map((name, index) => ({
+    name,
+    targets: milestones.slice(index * 5, index * 5 + 5)
+  })) : [{ name: task.reward, targets: milestones }];
+  return '<div class="trail-map' + (vocabulary ? ' vocabulary-map' : '') + '">' + groups.map(({ name, targets }) => {
+    const reached = task.progress >= targets.at(-1);
+    return '<div class="trail-chapter ' + (reached ? "chapter-complete" : "") + '"><span class="chapter-name">' +
+      escapeHtml(name) + '</span><div class="trail-lamps">' + targets.map((target) => {
+        const lit = target <= task.progress;
+        const next = vocabulary && target === task.progress + 1;
+        const flashed = freshCheckpoint?.id === task.id && target > freshCheckpoint.from && target <= task.progress;
+        const title = checkpointLabel(task, target) + (lit ? " · Reached" : next ? " · Up next" : " · Ahead");
+        return '<span class="trail-lamp ' + (lit ? "lit " : "") + (next ? "next " : "") + (flashed ? "just-lit" : "") +
+          '" role="img" aria-label="' + escapeHtml(title) + '" title="' + escapeHtml(title) + '"><span aria-hidden="true">' +
+          (lit ? "✓" : vocabulary && target === 26 ? "✦" : target) + '</span></span>';
+      }).join("") + '</div></div>';
+  }).join("") + '</div>';
+}
+
+function trailPanel(task) {
+  const vocabulary = listsAreOriginal(task);
+  const status = done(task) ? task.reward + " restored" : vocabulary ?
+    checkpointLabel(task, task.progress + 1) + (task.progress === 25 ? "" : " · 50 words") :
+    (task.progress ? task.progress + " of " : "") + task.total + " " + task.unit;
+  return '<section class="trail-panel" aria-labelledby="trail-title"><header class="trail-header"><div>' +
+    '<p class="eyebrow">' + (vocabulary ? "VOCABULARY EXPEDITION" : "STUDY EXPEDITION") + '</p>' +
+    '<h2 id="trail-title">' + escapeHtml(vocabulary ? "The Lantern Trail" : task.title) + '</h2><p class="muted">' +
+    escapeHtml(status) + '</p></div><div class="trail-actions">' + quickButton(task) +
+    '<button class="outline" data-start="' + escapeHtml(task.id) + '">' + (done(task) ? "Review" : "Open focus session") +
+    '</button></div></header>' + routeTiles(task) + '</section>';
+}
+
+function lightPosition() {
+  return freshCheckpoint?.id === "1" ? (taskFor("1")?.progress ?? 0) - 1 : -1;
+}
+
+function recordProgress(task, progress, note, allowUndo = false) {
+  const updated = { ...task, progress, note };
+  const unlocked = done(updated) && !done(task);
+  const wasReady = tramReady();
+  const entry = journalEntry(updated, unlocked ? task.reward : "");
+  const tasks = state.tasks.map((item) => item.id === task.id ? updated : item);
+  const flashed = freshCheckpoint;
+  freshCheckpoint = progress > task.progress ? { id: task.id, from: task.progress } : null;
+  if (!save({ ...state, tasks, journal: [...state.journal, entry] })) {
+    freshCheckpoint = flashed;
+    return false;
+  }
+  const message = !wasReady && tramReady() ? "The hillside tram is running. Look for it on the hill." :
+    unlocked ? task.reward + " restored." : progress > task.progress && listsAreOriginal(task) ?
+      (progress % 5 === 0 ? chapterNames[progress / 5 - 1] + " is fully lit." :
+        checkpointLabel(task, progress) + " complete. A new lantern is lit.") : "Checkpoint saved.";
+  notify(message, allowUndo ? { task, updated, entry } : null);
+  freshCheckpoint = null;
+  return true;
+}
+
+function advanceTask(button) {
+  const task = taskFor(button.dataset.advance);
+  if (!task || done(task)) return;
+  const dialog = button.closest("#session-dialog");
+  const zone = dialog ? "#session-trail" : button.closest(".trail-panel") ? ".trail-panel" :
+    button.closest(".featured") ? ".featured" : ".task";
+  const note = dialog ? $("#session-form").elements.note.value.trim() : task.note;
+  if (recordProgress(task, task.progress + 1, note, true)) {
+    if (dialog) {
+      freshCheckpoint = { id: task.id, from: task.progress };
+      fillSession(taskFor(task.id));
+      freshCheckpoint = null;
+    }
+    const replacement = [...document.querySelectorAll(zone + " [data-advance]")].find((item) => item.dataset.advance === task.id);
+    const fallback = dialog ? $("#session-undo") : $("#undo-progress");
+    (replacement || fallback).focus({ preventScroll: true });
+    if (done(taskFor(task.id)) && dialog) {
+      $("#session-reward").classList.add("restoration-flash");
+    }
+  }
+}
+
+function undoLastCheckpoint() {
+  const pending = undoProgress;
+  if (!pending || taskFor(pending.task.id) !== pending.updated) return;
+  const tasks = state.tasks.map((item) => item === pending.updated ? pending.task : item);
+  if (!save({ ...state, tasks, journal: state.journal.filter((entry) => entry !== pending.entry) })) return;
+  notify("Last checkpoint undone.");
+  if ($("#session-dialog").open) {
+    fillSession(pending.task);
+    $("#session-trail [data-advance]")?.focus({ preventScroll: true });
+  } else {
+    [...document.querySelectorAll("[data-advance]")].find((button) => button.dataset.advance === pending.task.id)?.focus({ preventScroll: true });
+  }
+}
+
+
+function drawCity(restored, tram, light, newestLamp) {
   const canvas = $("#city");
   const context = canvas.getContext("2d");
   if (!context) return;
@@ -351,7 +516,7 @@ function drawCity(restored, tram) {
   };
   const gradient = context.createLinearGradient(0, 0, 0, height);
   gradient.addColorStop(0, "#242443");
-  gradient.addColorStop(.48, "#66475e");
+  gradient.addColorStop(.48, light >= 4 ? "#875967" : "#66475e");
   gradient.addColorStop(.78, "#c17c76");
   gradient.addColorStop(1, "#4c3857");
   context.fillStyle = gradient;
@@ -424,7 +589,7 @@ function drawCity(restored, tram) {
       const floor = 280 + row * 38 - (x - 450) * .125 + random() * 9;
       const h = 11 + random() * (24 + row * 11);
       const district = Math.floor((1200 - x) / 105) + row;
-      house(x, floor, w, h, district < Math.min(restored, 12), row === 2);
+      house(x, floor, w, h, district < Math.min(light * 1.5, 12), row === 2);
       x += w + 4 + random() * 11;
     }
   }
@@ -436,7 +601,7 @@ function drawCity(restored, tram) {
   context.bezierCurveTo(632, 296, 821, 299, 1094, 244);
   context.stroke();
 
-  if (tram) {
+  if (tram && matchMedia("(prefers-reduced-motion: reduce)").matches) {
     context.shadowColor = "#ffbd69";
     context.shadowBlur = 13;
     context.fillStyle = "#ffd395";
@@ -455,6 +620,27 @@ function drawCity(restored, tram) {
   context.fillRect(1066, 88, 3, 14);
   context.fillStyle = restored >= 7 ? "#ffe0a6" : "#a6777c";
   context.fillRect(1064, 133, 7, 19);
+
+  // Each lamp represents one vocabulary list, arranged along the railway.
+  const lists = taskFor("1");
+  if (listsAreOriginal(lists)) {
+    for (let index = 0; index < lists.total; index += 1) {
+      const portion = index / (lists.total - 1);
+      const remaining = 1 - portion;
+      const x = 457 * remaining ** 3 + 3 * 632 * remaining ** 2 * portion +
+        3 * 821 * remaining * portion ** 2 + 1094 * portion ** 3;
+      const y = 333 * remaining ** 3 + 3 * 296 * remaining ** 2 * portion +
+        3 * 299 * remaining * portion ** 2 + 244 * portion ** 3;
+      const lit = index < lists.progress;
+      context.fillStyle = lit ? "#ffe3a6" : "#58445b";
+      context.shadowBlur = lit ? (index === newestLamp ? 21 : 11) : 0;
+      context.shadowColor = "#ffd18c";
+      context.beginPath();
+      context.arc(x, y, lit ? 2.8 : 1.7, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.shadowBlur = 0;
+  }
 
   const haze = context.createLinearGradient(0, 310, 0, 350);
   haze.addColorStop(0, "#201c3000");

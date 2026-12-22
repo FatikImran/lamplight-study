@@ -1,0 +1,22 @@
+.live-quest{margin-bottom:18px;border:1px solid #776081;border-radius:18px;overflow:hidden;background:#1e1b30;box-shadow:0 20px 55px #0a0b1799}
+.quest-header,.quest-controls{padding:14px 19px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.quest-header h2{font-size:clamp(26px,4vw,39px);line-height:1.1;margin:4px 0}
+.quest-header p:not(.eyebrow){color:#c9b8cd;font-size:13px}
+.quest-header .eyebrow{color:#f4c883}
+.quest-screen{position:relative;background:#222439;overflow:hidden;isolation:isolate}
+.quest-screen canvas{position:static;width:100%;height:auto;display:block;aspect-ratio:420/178;image-rendering:pixelated}
+.quest-hud{position:absolute;left:12px;bottom:11px;display:flex;align-items:center;gap:7px;background:#21192ce8;border:1px solid #f5cf8866;color:#fff1d8;border-radius:7px;padding:6px 10px;font-size:12px}
+.quest-banner{position:absolute;top:15px;left:50%;transform:translateX(-50%);background:#22182fe8;color:#ffe7b2;border:1px solid #ffd08e;border-radius:8px;padding:8px 15px;font:17px Georgia,serif;white-space:nowrap}
+.quest-controls{display:grid;grid-template-columns:auto minmax(180px,1fr) auto}
+.quest-controls button{white-space:nowrap}
+.quest-clock{font-variant-numeric:tabular-nums;color:#f7dbab}
+.quest-scrub label{margin:0;display:flex;justify-content:space-between;gap:6px}
+.quest-scrub input{padding:0;display:block;width:100%;margin:5px 0 0;accent-color:#efc987;cursor:ew-resize}
+.quest-buttons,.quest-config{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.quest-config label{display:flex;align-items:center;gap:6px;margin:0}
+.quest-config input{width:62px;margin:0;padding:5px 6px}
+.quest-config button{font-size:12px;padding:.38rem .6rem}
+.quest-controls .quest-play{min-width:86px}
+.quest-finale{padding:20px 24px}
+@media(max-width:720px){.quest-controls{grid-template-columns:1fr auto}.quest-scrub{grid-column:1/-1;grid-row:1}.quest-header,.quest-controls{padding:12px}.quest-hud{font-size:10px;bottom:5px;left:6px}}
+@media(max-width:415px){.quest-buttons{flex-wrap:nowrap}.quest-controls button{padding:.45rem .55rem}.quest-header h2{font-size:28px}.quest-banner{font-size:13px}}
