@@ -1,0 +1,11 @@
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local dependencies and test output
+node_modules/
+playwright-report/
+test-results/
+*.log

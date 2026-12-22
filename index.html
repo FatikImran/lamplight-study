@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lamplight · Study Expedition</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top"><div class="brand"><span class="sigil" aria-hidden="true">✦</span><div>Lamplight<small>STUDY EXPEDITION</small></div></div><nav aria-label="Views"><button data-view="expedition" class="selected">Expedition</button><button data-view="journal">Journal</button></nav><button class="outline" id="exams">Exam dates</button></header>
+<main>
+<section class="hero" aria-label="The hillside city"><canvas id="city" aria-hidden="true"></canvas><div class="hero-shade"></div><div class="hero-copy"><div class="eyebrow">✦ &nbsp; THE EXAM CAMPAIGN</div><h1>The Hillside<br>Expedition</h1><p>Bring a sleeping city back to life,<br>one piece of work at a time.</p></div><div class="city-status"><span class="glow"></span><span id="city-status"></span></div></section>
+<section class="dates" id="dates" aria-label="Upcoming exams"></section>
+<div id="content"></div>
+</main>
+<dialog id="editor"><form id="task-form"><div class="dialog-head"><h2 id="editor-title">Add a task</h2><button type="button" class="close" aria-label="Close">×</button></div>
+<label>Task<input name="title" required maxlength="100"></label>
+<label>Finish line<textarea name="detail" rows="2" maxlength="500" placeholder="What will be true when this is done?"></textarea></label>
+<div class="fields"><label>Exam<select name="exam"></select></label><label>Difficulty<select name="difficulty"><option>Light</option><option selected>Standard</option><option>Hard</option></select></label></div>
+<div class="fields"><label>Planned day<input type="date" name="day"></label><label>Priority<select name="priority"><option value="normal">Normal</option><option value="high">High</option></select></label></div>
+<div class="fields"><label>Total units<input type="number" name="total" min="1" max="100000" value="1" required></label><label>Unit label<input name="unit" value="milestone" maxlength="24" required></label></div>
+<label class="check"><input type="checkbox" name="tram"> Counts toward restoring the tram</label>
+<div class="dialog-actions"><button type="button" class="danger" id="delete-task">Delete task</button><button class="gold" type="submit">Save task</button></div></form></dialog>
+<dialog id="exam-dialog"><form id="exam-form"><div class="dialog-head"><h2>Exam dates</h2><button type="button" class="close" aria-label="Close">×</button></div><div id="exam-fields"></div><button type="button" class="outline" id="add-exam">+ Add exam</button><div class="dialog-actions"><button class="gold">Save dates</button></div></form></dialog>
+<dialog id="session-dialog"><form id="session-form"><div class="dialog-head"><div><div class="eyebrow">FOCUS SESSION</div><h2 id="session-title"></h2></div><button type="button" class="close" aria-label="Close">×</button></div><p id="session-detail"></p><div class="reward" id="session-reward"></div><label id="progress-label">Total completed so far<input type="number" name="progress" required></label><label>Next step or checkpoint<textarea name="note" rows="2" maxlength="600" placeholder="Where should you pick up?"></textarea></label><button type="button" class="outline" id="one-more">One more step</button><p id="step" hidden></p><div class="dialog-actions"><button class="outline" value="checkpoint">Save checkpoint</button><button class="gold" value="done">Mark complete</button></div></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
