@@ -17,12 +17,13 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 - Pick a task from **Recommended next** or open any task on the route. Recommendations consider deadlines, planned days, priority, and saved checkpoints. Suggested task order does not prevent you from opening another task.
 - At the top of the expedition, the live quest shows your current vocabulary list. Set a target of 1–120 minutes, press **Start**, and drag **Adjust pace** forward or back as needed. You can pause, reset, or turn ambient motion off. Your timing settings are saved per list.
 - Click **Finish list** when the work is done. It saves your completion, lights a lantern in the city, and opens the next scene. The pace timer and slider control the scene and never grant completion. The last lantern represents the final 250-word list. Other tasks keep their quick completion buttons and focus sessions.
+- Each area has its own activity and each list has a named project. Finished projects stay visible in the background of later scenes in the same area. The project strip marks the current build and tells you which list opens the next area.
 - Use **Adjust progress manually** and **Save checkpoint** to enter a cumulative total or record where to pick up. **One more step** suggests a short action based on the checkpoint or task. **Mark complete** restores the task’s location.
 - Open **Journal** to see your checkpoints and restored locations. The tram opens when all tasks marked as tram milestones are complete.
 
 The initial route tracks 25 vocabulary lists and a final 250-word list, HCI study, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. HCI study and missed vocabulary start as single milestones so you can supply the syllabus or review count when you know it.
 
-![Rebuilding the bridge during vocabulary list 11](docs/bridge-quest.png)
+![Building the list 12 stone arch with the completed timber footbridge upstream](docs/bridge-quest.png)
 
 ![Vocabulary focus session with two fully lit chapters](docs/vocabulary-session.png)
 

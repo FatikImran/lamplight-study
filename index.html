@@ -8,12 +8,21 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="expedition.css">
 <link rel="stylesheet" href="quest.css">
+<script src="quotes.js" defer></script>
 <script src="quest.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header class="top"><div class="brand"><span class="sigil" aria-hidden="true">✦</span><div>Lamplight<small>STUDY EXPEDITION</small></div></div><nav aria-label="Views"><button data-view="expedition" class="selected">Expedition</button><button data-view="journal">Journal</button></nav><button class="outline" id="exams">Exam dates</button></header>
 <main>
+<aside class="study-quote" aria-label="Study motivation">
+  <span class="quote-mark" aria-hidden="true">❝</span>
+  <figure>
+    <blockquote id="study-quote" aria-live="off"></blockquote>
+    <figcaption id="quote-credit"></figcaption>
+  </figure>
+  <button type="button" class="outline" id="next-quote">Next quote</button>
+</aside>
 <section id="live-quest" class="live-quest" hidden aria-label="Current vocabulary quest"></section>
 <section class="hero" aria-label="The hillside city"><canvas id="city" aria-hidden="true"></canvas><div class="hero-shade"></div><div class="hero-copy"><div class="eyebrow">✦ &nbsp; THE EXAM CAMPAIGN</div><h1>The Hillside<br>Expedition</h1><p>Bring a sleeping city back to life,<br>one piece of work at a time.</p></div><div class="city-tram" aria-hidden="true" hidden><i></i><i></i><i></i></div><div class="city-status"><span class="glow"></span><span id="city-status"></span></div></section>
 <section class="dates" id="dates" aria-label="Upcoming exams"></section>

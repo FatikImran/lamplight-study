@@ -20,3 +20,18 @@
 .quest-finale{padding:20px 24px}
 @media(max-width:720px){.quest-controls{grid-template-columns:1fr auto}.quest-scrub{grid-column:1/-1;grid-row:1}.quest-header,.quest-controls{padding:12px}.quest-hud{font-size:10px;bottom:5px;left:6px}}
 @media(max-width:415px){.quest-buttons{flex-wrap:nowrap}.quest-controls button{padding:.45rem .55rem}.quest-header h2{font-size:28px}.quest-banner{font-size:13px}}
+
+.study-quote{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px;margin:0 0 14px;padding:10px 17px;border:1px solid #62506b;border-radius:13px;background:linear-gradient(110deg,#322337,#242033 70%)}
+.quote-mark{color:var(--gold);font:30px Georgia,serif}
+.study-quote figure,.study-quote blockquote{margin:0}
+.study-quote blockquote{font:clamp(15px,2vw,19px)/1.35 var(--serif);color:#fff1d8}
+.study-quote figcaption{color:#cbb0c6;font-size:11px;margin-top:3px}
+.study-quote a{color:inherit;text-underline-offset:2px}
+.study-quote button{white-space:nowrap;font-size:12px;padding:.4rem .65rem}
+@media(max-width:460px){.study-quote{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:9px 10px}.quote-mark{display:none}}
+
+.quest-route{padding:8px 19px;border-bottom:1px solid #53465c;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;background:#251f36}
+.quest-route ol{display:flex;gap:5px 13px;flex-wrap:wrap;list-style:none;padding:0;margin:0;color:#c7b6cc;font-size:11px}
+.quest-route li span{color:#c1a57c}
+.quest-route li[aria-current]{color:#fff0bd;font-weight:700}
+.quest-route small{font-size:11px;color:#e3c9a5}

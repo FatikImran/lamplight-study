@@ -9,6 +9,22 @@ window.vocabQuest = (() => {
     { title: "Light the archive road", zone: "Archive Road", mode: "lamp", job: "Light", sky: "#60587d", ridge: "#535172", far: "#474769", ground: "#4a5264", plot: "#363d53", light: "#ffd286" },
     { title: "Restore the Grand Archive", zone: "Grand Archive", mode: "archive", job: "Restore", sky: "#514972", ridge: "#635579", far: "#4a486b", ground: "#535068", plot: "#3d3a51", light: "#fff09a" }
   ];
+  const projects = [
+    ["Riverbank barley", "Golden rye", "Red millet", "Sunset wheat", "Hilltop oats"],
+    ["Cherry grove", "Pear terrace", "Apricot walk", "Plum garden", "Apple orchard"],
+    ["Timber footbridge", "Stone arch bridge", "Rope suspension bridge", "Iron truss bridge", "Five-arch viaduct"],
+    ["Market provisions", "Workshop timber", "Garden seedlings", "Tram fittings", "Archive crates"],
+    ["Copper lanterns", "Rose lanterns", "Jade lanterns", "Blue lanterns", "Summit beacons"],
+    ["The Grand Archive"]
+  ];
+  const projectColors = [
+    ["#fbd282", "#efd086", "#f0a373", "#ffe09b", "#e3c9a5"],
+    ["#f3a4bb", "#dbeaaa", "#ffc080", "#c3a9e3", "#f08a87"],
+    ["#e7b886", "#d0c8c2", "#f0d596", "#a9d4de", "#e7b6ad"],
+    ["#ffe092", "#d9ae80", "#a9d5aa", "#9fcbdd", "#e7b2ba"],
+    ["#ffd286", "#ffb4c9", "#a4e0ba", "#b1d6ff", "#fff3c5"],
+    ["#fff09a"]
+  ];
   const storageKey = "lamplight-vocab-pace-v1";
   const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
   const section = document.querySelector("#live-quest");
@@ -17,7 +33,11 @@ window.vocabQuest = (() => {
   const checkpoints = 36;
   const clamp = (number, min, max) => Math.min(max, Math.max(min, number));
   const lookup = (selector) => section.querySelector(selector);
-  const chapterFor = (list) => chapters[Math.min(chapters.length - 1, Math.floor((list - 1) / 5))];
+  function chapterFor(list) {
+    const area = Math.floor((list - 1) / 5);
+    const stage = (list - 1) % 5;
+    return { ...chapters[area], stage, area, project: projects[area][stage], light: projectColors[area][stage] };
+  }
   const defaults = { minutes: 10, elapsed: 0, started: null };
   let saved = readStorage();
   let list = null;
@@ -109,11 +129,19 @@ window.vocabQuest = (() => {
     pace = restorePace(next);
     const chapter = chapterFor(next);
     const words = next === 26 ? "250 words · Final list" : "50 words";
+    const routeStatus = next === 26 ? "Final area" :
+      "Project " + (chapter.stage + 1) + " of 5" +
+      (chapter.stage ? " · " + chapter.stage + (chapter.stage === 1 ? " project finished here" : " projects finished here") : "");
+    const nextArea = chapters[chapter.area + 1];
     section.innerHTML = '<header class="quest-header"><div><p class="eyebrow">VOCABULARY · LIST ' + next +
-      ' OF 26 · ' + chapter.zone.toUpperCase() + '</p><h2>' + chapter.title + '</h2><p>' + words +
+      ' OF 26 · ' + chapter.zone.toUpperCase() + '</p><h2>' + chapter.project + '</h2><p>' + words + ' · ' + routeStatus +
       '</p></div><div class="quest-config"><label>Plan <input class="quest-minutes" type="number" min="1" max="120" step="1" required aria-label="Planned minutes for this list"> min</label>' +
       '<button class="outline quest-motion" type="button"></button></div></header>' +
       '<div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="' + chapter.title + ' game scene"></canvas><div class="quest-hud"></div><div class="quest-banner" role="status" hidden></div></div>' +
+      '<div class="quest-route"><ol aria-label="Projects in ' + chapter.zone + '">' + projects[chapter.area].map((project, index) =>
+        '<li' + (index === chapter.stage ? ' aria-current="step"' : '') + '><span aria-hidden="true">' +
+        (index < chapter.stage ? '✓' : index === chapter.stage ? '◆' : '◇') + '</span> ' + project + '</li>').join("") + '</ol>' +
+      (nextArea ? '<small>Next area · ' + nextArea.zone + ' · List ' + ((chapter.area + 1) * 5 + 1) + '</small>' : '') + '</div>' +
       '<div class="quest-controls"><div class="quest-buttons"><button class="outline quest-play" type="button">Start</button><button class="outline quest-reset" type="button">Reset pace</button></div>' +
       '<div class="quest-scrub"><label for="quest-seek">Adjust pace <span class="quest-clock"></span></label>' +
       '<input type="range" min="0" max="1000" value="0" id="quest-seek"></div><button class="gold quest-finish" type="button">Finish list ' + next + '</button>' +
@@ -172,8 +200,9 @@ window.vocabQuest = (() => {
     banner.hidden = !celebrating;
     lookup(".quest-finish").disabled = Boolean(celebrating);
     if (celebrating) {
-      banner.textContent = "List " + celebration.list + " complete!";
-      draw(chapterFor(celebration.list), 1, now, (now - celebration.started) / 1200);
+      const finished = chapterFor(celebration.list);
+      banner.textContent = finished.project + " complete!";
+      draw(finished, 1, now, (now - celebration.started) / 1200);
     } else {
       draw(chapter, fraction, now, null);
     }
@@ -363,6 +392,64 @@ window.vocabQuest = (() => {
       if (chapter.mode !== "bridge" && (y - 89 + 105) % 21 < 7) continue;
       rect(x, y, 2, 1, index % 4 ? "#dcb99637" : chapter.light);
     }
+    for (let index = 0; index < chapter.stage; index += 1) {
+      drawFinishedProject(chapter, index);
+    }
+  }
+
+  function drawFinishedProject(chapter, index) {
+    const color = projectColors[chapter.area][index];
+    if (chapter.mode === "bridge") {
+      // Stack completed crossings upstream, with both ends on the widening banks.
+      const y = 99 + index * 6;
+      const leftBank = 70 - (y - 82) * 22 / 96;
+      const rightBank = 369 + (y - 94) * 22 / 84;
+      const x = leftBank - 9;
+      const span = rightBank - x + 9;
+      rect(x, y + 1, span, 3, "#344e65");
+      if (index === 0) {
+        for (let pier = 12; pier < span - 7; pier += 25) rect(x + pier, y, 3, 8, "#76594f");
+      } else if (index === 1) {
+        const arch = span / 6;
+        for (let bay = 0; bay < 6; bay += 1) {
+          const start = x + bay * arch;
+          polygon([[start, y + 8], [start, y], [start + arch, y], [start + arch, y + 8],
+            [start + arch - 4, y + 8], [start + arch - 11, y + 3], [start + 11, y + 3],
+            [start + 4, y + 8]], "#8e9299");
+        }
+      } else {
+        const bayWidth = span / 4;
+        for (let bay = 0; bay < 4; bay += 1) {
+          const start = x + bay * bayWidth;
+          const middle = start + bayWidth / 2;
+          const end = start + bayWidth;
+          polygon(index === 2 ?
+            [[start, y - 9], [middle, y - 3], [end, y - 9], [middle, y - 1]] :
+            [[start, y - 1], [middle, y - 10], [end, y - 1], [middle, y - 7]], color);
+          rect(start, y - 9, 2, 15, "#4a4b61");
+        }
+        rect(x + span - 2, y - 9, 2, 15, "#4a4b61");
+      }
+      rect(x, y - 2, span, 3, color);
+    } else {
+      const x = 89 + index * 66;
+      const y = 76;
+      for (let unit = 0; unit < 4; unit += 1) {
+        const left = x + unit * 9;
+        if (chapter.mode === "tree") {
+          rect(left, y - 7, 2, 8, "#5f5250");
+          rect(left - 3, y - 12, 8, 5, "#4b604d");
+          rect(left - 1, y - 11, 3, 2, color);
+        } else if (chapter.mode === "lamp") {
+          rect(left, y - 7, 1, 8, "#30283e");
+          rect(left - 2, y - 9, 5, 4, color + "70");
+          rect(left - 1, y - 8, 3, 2, color);
+        } else {
+          rect(left - 2, y - 3, 7, 4, "#765348");
+          rect(left - 1, y - 4, 5, 2, color);
+        }
+      }
+    }
   }
 
   function prop(chapter, index, done, t) {
@@ -388,10 +475,22 @@ window.vocabQuest = (() => {
       rect(x - 1, y - 13, 4, 4, "#96ab6a");
       rect(x + 3, y - 8, 2, 2, chapter.light);
     } else if (chapter.mode === "bridge") {
-      rect(x - 1, y + 1, 2, 9, done ? "#563c46" : "#75979d");
+      const style = chapter.stage;
+      const base = ["#8d614f", "#90909b", "#9d7556", "#607f94", "#ae7976"][style];
+      const pier = style === 4 ? index % 7 === 0 : style === 1 ? index % 5 === 0 : index % 4 === 0;
+      if (pier) rect(x - 1, y + 1, done ? 3 : 2, style === 4 ? 15 : 9, done ? base : "#75979d");
       if (done) {
-        rect(x - 1, y - 4, 11, 5, "#a97259");
+        rect(x - 1, y - 4, 11, 5, base);
         rect(x, y - 5, 9, 2, chapter.light);
+        if (style === 1 || style === 4) {
+          const span = style === 4 ? 7 : 5;
+          const masonry = 2 + Math.abs(index % span - Math.floor(span / 2)) * 2;
+          rect(x, y, 10, masonry, base);
+        } else if (style === 2 || style === 3) {
+          const railY = y - 9 - (style === 2 ? Math.abs(index % 8 - 4) : index % 4);
+          rect(x, railY, 10, 1, chapter.light);
+          rect(x + 3, railY, 1, y - railY - 3, base);
+        }
       }
     } else if (chapter.mode === "cart") {
       rect(x - 3, y - 5, 7, 6, done ? "#d2a073" : "#846660");
