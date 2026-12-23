@@ -281,10 +281,11 @@ $("#exam-form").addEventListener("submit", (event) => {
   }
 });
 
-function fillSession(task) {
+function fillSession(task, previous) {
   $("#session-title").textContent = task.title;
   $("#session-detail").textContent = task.detail;
   $("#session-reward").textContent = "✦  " + task.reward + (done(task) ? " · Restored" : "");
+  window.vocabQuest.showStudyScene(task.id === "1" ? null : task, previous);
   const form = $("#session-form");
   form.elements.progress.value = task.progress;
   form.elements.progress.min = 0;
@@ -337,7 +338,13 @@ $("#session-form").addEventListener("submit", (event) => {
     $("#session-dialog").close();
     return;
   }
-  if (recordProgress(task, progress, note)) $("#session-dialog").close();
+  if (recordProgress(task, progress, note)) {
+    if (task.id === "1" || progress === task.progress) $("#session-dialog").close();
+    else {
+      fillSession(taskFor(task.id), task.progress);
+      if (done(taskFor(task.id))) $("#session-dialog .close").focus({ preventScroll: true });
+    }
+  }
 });
 
 document.addEventListener("input", (event) => event.target.setCustomValidity?.(""));
@@ -474,7 +481,7 @@ function advanceTask(button) {
   if (recordProgress(task, task.progress + 1, note, true)) {
     if (dialog) {
       freshCheckpoint = { id: task.id, from: task.progress };
-      fillSession(taskFor(task.id));
+      fillSession(taskFor(task.id), task.progress);
       freshCheckpoint = null;
     }
     const replacement = [...document.querySelectorAll(zone + " [data-advance]")].find((item) => item.dataset.advance === task.id);

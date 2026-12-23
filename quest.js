@@ -454,7 +454,9 @@ window.vocabQuest = (() => {
 
   function prop(chapter, index, done, t) {
     const [x, y] = trailPoint(index + .12, chapter.mode);
-    if (chapter.mode === "grain") {
+    if (chapter.study) {
+      studyProp(chapter, x, y, index, done);
+    } else if (chapter.mode === "grain") {
       if (done) {
         rect(x - 3, y - 3, 7, 3, "#b68961");
         rect(x - 1, y - 4, 4, 1, "#e7ae69");
@@ -544,19 +546,130 @@ window.vocabQuest = (() => {
     }
   }
 
-  function draw(chapter, fraction, now, celebrationPhase) {
+  function draw(chapter, fraction, now, celebrationPhase, working = false) {
     const t = motion() ? now / 1000 : 0;
     landscape(chapter, t);
     const step = fraction * checkpoints;
     for (let index = 0; index < checkpoints; index += 1) {
-      prop(chapter, index, index + .85 <= step, t);
+      const built = clamp(step - index, 0, 1);
+      prop(chapter, index, chapter.study ? built === 1 : index + .85 <= step, t);
+      if (chapter.study && built > 0 && built < 1) {
+        // Reveal the next object a pixel at a time, including single pages in long books.
+        const [x, y] = trailPoint(index + .12, chapter.mode);
+        const amount = Math.ceil(18 * built);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(Math.round(x) - 8, Math.round(y) - 15, amount, 17);
+        ctx.clip();
+        prop(chapter, index, true, t);
+        ctx.restore();
+        rect(x - 8, y + 2, amount, 1, chapter.light);
+      }
     }
     const [x, y] = avatarPoint(step, chapter.mode);
     const direction = chapter.mode === "bridge" || Math.min(3, Math.floor(step / 9)) % 2 === 0 ? 1 : -1;
-    const active = motion() && (pace.started !== null || Date.now() - lastScrub < 450 || celebrationPhase !== null);
+    const active = motion() && (chapter.study ? working :
+      pace.started !== null || Date.now() - lastScrub < 450 || celebrationPhase !== null);
     sprite(x, y, chapter, t, active, direction);
     if (active) particles(x, y, chapter, t, celebrationPhase);
   }
 
-  return { mount };
+  const studyScenes = {
+    2: { base: 4, mode: "lecture", name: "Light the lecture hall" },
+    3: { base: 1, mode: "replant", name: "Replant the lantern garden" },
+    4: { base: 2, mode: "chart", name: "Chart the mountain pass" },
+    5: { base: 0, mode: "repair", name: "Repair the bridge workshop" },
+    6: { base: 4, mode: "power", name: "Start the tram generators" },
+    7: { base: 5, mode: "observatory", name: "Assemble the observatory" },
+    8: { base: 3, mode: "beacon", name: "Raise the summit flags" }
+  };
+  const customScene = { base: 3, mode: "cart", name: "Stock the expedition outpost" };
+  let studyFrame = 0;
+
+  function studyProp(chapter, x, y, index, finished) {
+    const gold = chapter.light;
+    const muted = "#383746";
+    if (chapter.mode === "chart") {
+      rect(x - 6, y - 8, 13, 8, finished ? "#e6caa0" : muted);
+      if (finished) {
+        polygon([[x - 5, y - 2], [x - 1, y - 6], [x + 2, y - 4], [x + 5, y - 6], [x + 5, y - 2]], "#74677e");
+        rect(x - 5, y - 2, 11, 1, "#6da8b2");
+      }
+    } else if (chapter.mode === "repair") {
+      const metal = finished ? gold : muted;
+      rect(x - 4, y - 7, 9, 6, metal);
+      rect(x - 2, y - 9, 5, 10, metal);
+      rect(x - 5, y - 5, 11, 2, metal);
+      rect(x - 1, y - 5, 3, 3, chapter.plot);
+    } else if (chapter.mode === "observatory") {
+      rect(x - 6, y - 3, 13, 4, finished ? "#867899" : muted);
+      if (finished) {
+        rect(x - 4, y - 8, 9, 5, "#b6acca");
+        rect(x - 2, y - 10, 5, 3, "#d6c8dd");
+        rect(x, y - 8, 2, 4, gold);
+        polygon([[x + 1, y - 10], [x + 6, y - 14], [x + 7, y - 12], [x + 3, y - 9]], "#eed4bb");
+      }
+    } else if (chapter.mode === "lecture") {
+      rect(x - 6, y - 12, 13, 12, "#554860");
+      rect(x - 3, y - 9, 7, 7, finished ? gold : muted);
+      rect(x, y - 9, 1, 7, "#6a5566");
+      rect(x - 3, y - 6, 7, 1, "#6a5566");
+    } else if (chapter.mode === "power") {
+      rect(x - 6, y - 8, 13, 9, "#4f5a6e");
+      rect(x - 2, y - 11, 5, 3, "#8694a5");
+      rect(x - 3, y - 5, 7, 3, finished ? "#a8ffd5" : muted);
+    } else if (chapter.mode === "beacon") {
+      rect(x, y - 11, 1, 12, "#433c50");
+      if (finished) polygon([[x, y - 12], [x + 8, y - 9], [x, y - 6]], gold);
+    } else if (chapter.mode === "replant") {
+      rect(x - 3, y - 3, 7, 4, "#7a554c");
+      if (finished) {
+        rect(x, y - 9, 2, 7, "#8bc485");
+        rect(x - 2, y - 10, 6, 3, index % 2 ? gold : "#fad293");
+      }
+    } else {
+      rect(x - 5, y - 6, 11, 7, finished ? gold : muted);
+      rect(x - 1, y - 6, 2, 7, "#88684f");
+    }
+  }
+
+  function showStudyScene(task, previous = task?.progress) {
+    cancelAnimationFrame(studyFrame);
+    const world = document.querySelector(".session-world");
+    world.hidden = !task;
+    if (!task) return;
+    const recipe = studyScenes[task.id] || customScene;
+    const chapter = { ...chapters[recipe.base], ...recipe, study: true, stage: 0 };
+    const canvas = world.querySelector("canvas");
+    const surface = canvas.getContext("2d");
+    canvas.setAttribute("aria-label", recipe.name);
+    world.querySelector("strong").textContent = recipe.name;
+    world.querySelector("[role=status]").textContent = previous < task.progress ?
+      "+" + (task.progress - previous) + " saved · " + task.progress + " of " + task.total + " " + task.unit :
+      task.progress + " of " + task.total + " " + task.unit;
+    if (!surface) return;
+    const target = task.progress / task.total;
+    const from = previous / task.total;
+    const started = performance.now();
+    const advancing = target > from && motion();
+    const dialog = world.closest("dialog");
+
+    function paint(now) {
+      const elapsed = Math.max(0, now - started);
+      const phase = advancing ? Math.min(elapsed / 850, 1) : 1;
+      const fraction = from + (target - from) * (1 - (1 - phase) ** 3);
+      const currentContext = ctx;
+      ctx = surface;
+      draw(chapter, fraction, now, phase < 1 ? phase : null, phase < 1);
+      ctx = currentContext;
+      if (motion() && dialog.open && !document.hidden) studyFrame = requestAnimationFrame(paint);
+    }
+
+    paint(started);
+    if (!dialog.open && motion()) {
+      studyFrame = requestAnimationFrame((now) => { if (dialog.open) paint(now); });
+    }
+  }
+
+  return { mount, showStudyScene };
 })();
