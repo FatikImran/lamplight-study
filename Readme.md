@@ -26,7 +26,7 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 - Use **Adjust progress manually** and **Save checkpoint** to enter a cumulative total or record where to pick up. **One more step** suggests a short action based on the checkpoint or task. **Mark complete** restores the task’s location.
 - The tram opens when all tasks marked as tram milestones are complete.
 
-The initial route tracks 25 vocabulary lists and a final 250-word list, HCI study, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. HCI study and missed vocabulary start as single milestones so you can supply the syllabus or review count when you know it.
+The initial route tracks 25 vocabulary lists and a final 250-word list, 24 HCI lecture slides, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. Missed vocabulary starts as a single milestone until you know the review count.
 
 ![Building the list 12 stone arch with the completed timber footbridge upstream](docs/bridge-quest.png)
 

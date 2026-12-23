@@ -7,7 +7,7 @@ const exams = [
 
 const goals = [
   ["Revise all GRE vocabulary", "Revise the 25 lists of 50 words, then the final list of 250. Flag every missed word for the second pass. Count the final list as unit 26.", "gre", "Hard", 26, "lists", "The Hilltop Archive", true],
-  ["Study for the HCI exam", "Work through your HCI syllabus and test recall on the topics you plan to cover. Adjust the total units if you want to track topics separately.", "hci", "Hard", 1, "milestone", "The Lecture Hall"],
+  ["Study for the HCI exam", "Review all 24 lecture slides. After each slide, recall its main idea in your own words and mark it complete.", "hci", "Hard", 24, "slides", "The Lecture Hall"],
   ["Revisit missed vocabulary", "Review the words flagged in the first pass and test recall again. Set the total to the number of flagged words or batches once you know it.", "gre", "Standard", 1, "review pass", "The Lantern Garden", false, ["1"]],
   ["Review the GRE guide", "Revise all 84 pages of your general GRE guide. Note any strategies you want to practice.", "gre", "Standard", 84, "pages", "The Map Room"],
   ["Review the GRE error log", "Revisit all 85 entries and try to explain the correction before reading your notes.", "gre", "Hard", 85, "entries", "The Bridge Workshop"],
@@ -23,6 +23,7 @@ const rewards = {
 };
 
 const storageKey = "lamplight-expedition-v1";
+const questStorageKey = "lamplight-current-quest";
 const $ = (selector, root = document) => root.querySelector(selector);
 const today = () => {
   const date = new Date();
@@ -57,13 +58,23 @@ function load() {
         !saved.journal.every((entry) => typeof entry?.title === "string" && validDate(entry.date))) {
       throw new Error("Invalid saved campaign");
     }
-    const city = window.cityLife.restore(saved.city, saved.tasks, Date.now());
-    if (city === saved.city) return saved;
-    const migrated = { ...saved, city };
+    const legacyHci = saved.tasks.find((task) => task.id === "2" && task.total === 1 && task.unit === "milestone");
+    const tasks = legacyHci ? saved.tasks.map((task) => task === legacyHci
+      ? { ...task, total: 24, unit: "slides", progress: task.progress * 24,
+          detail: task.detail === "Work through your HCI syllabus and test recall on the topics you plan to cover. Adjust the total units if you want to track topics separately."
+            ? goals[1][1] : task.detail }
+      : task) : saved.tasks;
+    const city = window.cityLife.restore(saved.city, tasks, Date.now());
+    if (city === saved.city && !legacyHci) return saved;
+    const migrated = { ...saved, tasks, city };
     try {
       localStorage.setItem(storageKey, JSON.stringify(migrated));
+      const currentQuest = localStorage.getItem(questStorageKey);
+      if (legacyHci?.progress === 0 && (!currentQuest || currentQuest === "1")) {
+        localStorage.setItem(questStorageKey, "2");
+      }
     } catch {
-      queueMicrotask(() => notify("The city clock could not be saved in this browser."));
+      queueMicrotask(() => notify("Campaign updates could not be saved in this browser."));
     }
     return migrated;
   } catch {
@@ -84,7 +95,6 @@ let paintedMood = null;
 let displayedTreasury = null;
 let selectedUpgrade = null;
 let menuOpen = false;
-const questStorageKey = "lamplight-current-quest";
 let questId = null;
 try { questId = localStorage.getItem(questStorageKey); } catch { /* Use the recommended quest. */ }
 
@@ -386,10 +396,12 @@ $("#one-more").addEventListener("click", () => {
   const form = $("#session-form");
   const completed = form.elements.progress.valueAsNumber;
   if (!form.elements.progress.reportValidity()) return;
+  const verbs = { pages: "Work through page ", entries: "Revisit entry ", slides: "Review slide " };
   const nextUnit = task.id === "1" && task.unit === "lists" && completed < 26
     ? completed === 25 ? "Sample the first few words in the final 250-word list and flag any misses." : "Start vocabulary list " + (completed + 1) + " and flag any words you miss."
-    : (task.unit === "pages" ? "Work through page " : task.unit === "entries" ? "Revisit entry " : "");
-  const suggestion = nextUnit && (task.unit === "pages" || task.unit === "entries") ? nextUnit + (completed + 1) + " and check your understanding." : nextUnit;
+    : "";
+  const suggestion = Object.hasOwn(verbs, task.unit)
+    ? verbs[task.unit] + (completed + 1) + " and check your understanding." : nextUnit;
   $("#step").textContent = completed >= task.total ? "You've reached the finish line. Mark the task complete when ready." :
     form.elements.note.value.trim() || suggestion || (task.total > 1 ? "Work through the next item, then check your understanding before deciding whether to pause." : "Pick one small action within this task. Write it above so you know exactly where to begin.");
   $("#step").hidden = false;
@@ -453,7 +465,7 @@ function listsAreOriginal(task) {
 
 function checkpointLabel(task, target) {
   if (listsAreOriginal(task)) return target === 26 ? "Final 250-word list" : "List " + target;
-  const labels = { pages: "Page", entries: "Entry", lists: "List", words: "Word", topics: "Topic", questions: "Question" };
+  const labels = { pages: "Page", entries: "Entry", lists: "List", words: "Word", topics: "Topic", questions: "Question", slides: "Slide" };
   const unit = Object.hasOwn(labels, task.unit) ? labels[task.unit] : "Unit";
   return unit + " " + target;
 }
@@ -461,7 +473,7 @@ function checkpointLabel(task, target) {
 function quickButton(task, compact = false) {
   if (done(task)) return "";
   const unit = task.unit;
-  const singular = { lists: "list", pages: "page", entries: "entry", topics: "topic", words: "word", questions: "question" };
+  const singular = { lists: "list", pages: "page", entries: "entry", topics: "topic", words: "word", questions: "question", slides: "slide" };
   const label = Object.hasOwn(singular, unit) ? singular[unit] : "unit";
   const text = listsAreOriginal(task) && task.progress === 25 ? "Finish final list" :
     task.total === 1 ? "Complete task" : compact ? "+1 " + label : "Finish next " + label;
@@ -489,7 +501,7 @@ function cityMap() {
 
 function routeTiles(task) {
   const vocabulary = listsAreOriginal(task);
-  const markCount = Math.min(task.total, 12);
+  const markCount = Math.min(task.total, task.unit === "slides" ? 24 : 12);
   const milestones = vocabulary ? Array.from({ length: 26 }, (_, index) => index + 1) :
     Array.from({ length: markCount }, (_, index) => Math.ceil((index + 1) * task.total / markCount));
   const groups = vocabulary ? chapterNames.map((name, index) => ({

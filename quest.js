@@ -550,18 +550,20 @@ window.vocabQuest = (() => {
     const t = motion() ? now / 1000 : 0;
     landscape(chapter, t);
     const step = fraction * checkpoints;
-    for (let index = 0; index < checkpoints; index += 1) {
-      const built = clamp(step - index, 0, 1);
-      prop(chapter, index, chapter.study ? built === 1 : index + .85 <= step, t);
+    const slots = chapter.slots ?? checkpoints;
+    for (let index = 0; index < slots; index += 1) {
+      const position = index * checkpoints / slots;
+      const built = clamp(fraction * slots - index, 0, 1);
+      prop(chapter, position, chapter.study ? built === 1 : position + .85 <= step, t);
       if (chapter.study && built > 0 && built < 1) {
         // Reveal the next object a pixel at a time, including single pages in long books.
-        const [x, y] = trailPoint(index + .12, chapter.mode);
+        const [x, y] = trailPoint(position + .12, chapter.mode);
         const amount = Math.ceil(18 * built);
         ctx.save();
         ctx.beginPath();
         ctx.rect(Math.round(x) - 8, Math.round(y) - 15, amount, 17);
         ctx.clip();
-        prop(chapter, index, true, t);
+        prop(chapter, position, true, t);
         ctx.restore();
         rect(x - 8, y + 2, amount, 1, chapter.light);
       }
@@ -640,7 +642,8 @@ window.vocabQuest = (() => {
     world.hidden = !task;
     if (!task) return;
     const recipe = studyScenes[task.id] || customScene;
-    const chapter = { ...chapters[recipe.base], ...recipe, study: true, stage: 0 };
+    const chapter = { ...chapters[recipe.base], ...recipe, study: true, stage: 0,
+      slots: recipe.mode === "lecture" && task.total === 24 && task.unit === "slides" ? 24 : checkpoints };
     const canvas = world.querySelector("canvas");
     const surface = canvas.getContext("2d");
     canvas.setAttribute("aria-label", recipe.name);
