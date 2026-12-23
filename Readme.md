@@ -19,12 +19,16 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 - Click **Finish list** when the work is done. It saves your completion, lights a lantern in the city, and opens the next scene. The pace timer and slider control the scene and never grant completion. The last lantern represents the final 250-word list. Other tasks keep their quick completion buttons and focus sessions.
 - Each area has its own activity and each list has a named project. Finished projects stay visible in the background of later scenes in the same area. The project strip marks the current build and tells you which list opens the next area.
 - Open a location on the city map to see its focus scene. The GRE guide charts the mountain pass, the error log repairs workshop gears, and the Princeton book builds the observatory. Use **Finish next page** or **Finish next entry** to animate one unit, or save a cumulative checkpoint to animate several at once. Each scene restores from your saved study progress.
+- The city starts to quiet after an hour without new study progress and becomes dormant after four hours. Its lights and quotes reflect time away, even while the browser is closed. Logging a new checkpoint wakes it. Notes, pace changes, and re-entering previously credited work leave the clock alone.
+- Open **City** at the top to see the treasury. New progress earns coins toward each task’s budget, and finishing the task adds a bonus. Spend coins on a fountain, night market, or royal balcony that appears in the skyline. Existing saved progress is credited once when you first open this version.
 - Use **Adjust progress manually** and **Save checkpoint** to enter a cumulative total or record where to pick up. **One more step** suggests a short action based on the checkpoint or task. **Mark complete** restores the task’s location.
 - Open **Journal** to see your checkpoints and restored locations. The tram opens when all tasks marked as tram milestones are complete.
 
 The initial route tracks 25 vocabulary lists and a final 250-word list, HCI study, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. HCI study and missed vocabulary start as single milestones so you can supply the syllabus or review count when you know it.
 
 ![Building the list 12 stone arch with the completed timber footbridge upstream](docs/bridge-quest.png)
+
+![City treasury and the purchased Moonwell Fountain in the skyline](docs/city-treasury.png)
 
 ![Vocabulary focus session with two fully lit chapters](docs/vocabulary-session.png)
 

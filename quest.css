@@ -41,3 +41,27 @@
 .session-world figcaption{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:7px 11px;color:#fbe2bc}
 .session-world figcaption strong{font:16px var(--serif)}
 .session-world figcaption span{font-size:12px;color:#d5bfd7;font-variant-numeric:tabular-nums}
+
+.hero #city{filter:brightness(var(--city-brightness,1));transition:filter 1.6s ease}
+.hero[data-mood=quiet] .glow,.hero[data-mood=dormant] .glow{background:#b5a0c1;box-shadow:none}
+.hero[data-mood=quiet] .city-tram{animation-duration:25s}
+.hero[data-mood=quiet] .city-tram i{background:#cdae84;box-shadow:none}
+.hero.city-waking::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 72% 84%,#ffc46b73,transparent 65%);mix-blend-mode:screen;animation:city-wake 2.3s ease-out both}
+@keyframes city-wake{0%{opacity:0}25%{opacity:1}100%{opacity:0}}
+.city-shop{margin-top:12px;padding:11px 15px;border:1px solid #655269;border-radius:12px;background:#231e31}
+.city-shop summary{cursor:pointer;color:#ffe4b4}
+.city-shop summary span{float:right;color:#f4cc87}
+.city-shop>p{font-size:13px;color:var(--muted);margin:10px 0}
+#city-upgrades{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px}
+#city-upgrades article{padding:10px;border:1px solid #54425b;border-radius:8px;background:#1c1a2c}
+#city-upgrades article p{min-height:2.8em;color:var(--muted);font-size:12px;margin:4px 0 8px}
+#city-upgrades button{font-size:12px;padding:.35rem .55rem}
+#city-upgrades button:disabled{opacity:.6;cursor:default}
+.study-quote.quote-strict{border-color:#a67569;background:linear-gradient(110deg,#3e2836,#292139 70%)}
+@media(prefers-reduced-motion:reduce){.hero #city{transition:none}.hero.city-waking::after{animation:none;opacity:0}}
+#city-open{display:flex;align-items:center;gap:6px}
+#city-glance{position:static;width:55px;height:auto;display:block;border:1px solid #6c506d;border-radius:4px;filter:brightness(var(--city-brightness,1));transition:filter 1.6s ease}
+#city-open.city-waking{animation:city-glance-wake 2.3s ease-out}
+@keyframes city-glance-wake{30%{box-shadow:0 0 15px #ffc46b9a;color:#ffe1a0}100%{box-shadow:none}}
+@media(max-width:650px){#city-glance{display:none}}
+@media(prefers-reduced-motion:reduce){#city-glance{transition:none}#city-open.city-waking{animation:none}}

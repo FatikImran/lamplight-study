@@ -47,8 +47,7 @@ function initialState() {
 function load() {
   try {
     const raw = localStorage.getItem(storageKey);
-    if (!raw) return initialState();
-    const saved = JSON.parse(raw);
+    const saved = raw ? JSON.parse(raw) : initialState();
     if (!Array.isArray(saved.exams) || !Array.isArray(saved.tasks) || !Array.isArray(saved.journal) ||
         !saved.exams.every((exam) => typeof exam?.id === "string" && typeof exam.name === "string" && validDate(exam.date)) ||
         !saved.tasks.every((task) => typeof task?.id === "string" && typeof task.title === "string" &&
@@ -58,10 +57,18 @@ function load() {
         !saved.journal.every((entry) => typeof entry?.title === "string" && validDate(entry.date))) {
       throw new Error("Invalid saved campaign");
     }
-    return saved;
+    const city = window.cityLife.restore(saved.city, saved.tasks, Date.now());
+    if (city === saved.city) return saved;
+    const migrated = { ...saved, city };
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(migrated));
+    } catch {
+      queueMicrotask(() => notify("The city clock could not be saved in this browser."));
+    }
+    return migrated;
   } catch {
     queueMicrotask(() => notify("The saved campaign could not be read. A fresh campaign is open."));
-    return initialState();
+    return { ...initialState(), city: window.cityLife.create([], Date.now()) };
   }
 }
 
@@ -73,6 +80,8 @@ let activeId = null;
 let toastTimer;
 let undoProgress = null;
 let freshCheckpoint = null;
+let paintedMood = null;
+let displayedTreasury = null;
 
 function notify(message, undo = null) {
   const toast = $("#toast");
@@ -141,23 +150,18 @@ function taskRow(task, index) {
 
 function render() {
   const completed = state.tasks.filter(done).length;
+  refreshCity();
   const vocabulary = taskFor("1");
   const liveVocabulary = view === "expedition" && listsAreOriginal(vocabulary) && !done(vocabulary);
   window.vocabQuest.mount(liveVocabulary ? vocabulary.progress + 1 : null, () => {
     const current = taskFor("1");
     return listsAreOriginal(current) && !done(current) && recordProgress(current, current.progress + 1, current.note, true);
   }, view === "expedition" && listsAreOriginal(vocabulary) && done(vocabulary));
-  const lamps = listsAreOriginal(vocabulary) ? vocabulary.progress + (vocabulary.progress === 1 ? " lantern lit · " : " lanterns lit · ") : "";
-  $("#city-status").textContent = lamps + completed + (completed === 1 ? " location restored" : " locations restored") + (tramReady() ? " · Tram running" : "");
   $("#dates").innerHTML = [...state.exams].sort((a, b) => a.date.localeCompare(b.date)).map((exam) => '<div class="exam-chip"><strong>' + escapeHtml(exam.name) + '</strong><span>' + escapeHtml(formatDate(exam.date)) + '</span></div>').join("");
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.classList.toggle("selected", button.dataset.view === view);
     button.setAttribute("aria-pressed", String(button.dataset.view === view));
   });
-  const tram = tramReady();
-  $(".city-tram").hidden = !tram;
-  const light = state.tasks.reduce((sum, task) => sum + task.progress / task.total, 0);
-  drawCity(completed, tram, light, lightPosition());
   if (view === "journal") {
     $("#content").innerHTML = '<div class="section-head"><div><h2>Expedition journal</h2><p class="muted">The work behind every discovery.</p></div></div><section class="card">' + (state.journal.length ? [...state.journal].reverse().map((entry) =>
       '<article class="journal-entry"><small>' + escapeHtml(formatDate(entry.date)) + ' · ' + (entry.reward ? "Location restored" : "Checkpoint") + '</small><h3>' + escapeHtml(entry.title) + '</h3><div class="reward">' + escapeHtml(entry.reward || entry.progress) + '</div>' + (entry.note ? '<p>' + escapeHtml(entry.note) + '</p>' : '') + '</article>').join("") : '<p class="muted">Your completed tasks and saved checkpoints will appear here.</p>') + '</section>';
@@ -456,9 +460,11 @@ function recordProgress(task, progress, note, allowUndo = false) {
   const wasReady = tramReady();
   const entry = journalEntry(updated, unlocked ? task.reward : "");
   const tasks = state.tasks.map((item) => item.id === task.id ? updated : item);
+  const beforeCity = state.city;
+  const { city, coins } = window.cityLife.advance(beforeCity, task, updated, Date.now());
   const flashed = freshCheckpoint;
   freshCheckpoint = progress > task.progress ? { id: task.id, from: task.progress } : null;
-  if (!save({ ...state, tasks, journal: [...state.journal, entry] })) {
+  if (!save({ ...state, city, tasks, journal: [...state.journal, entry] })) {
     freshCheckpoint = flashed;
     return false;
   }
@@ -466,7 +472,8 @@ function recordProgress(task, progress, note, allowUndo = false) {
     unlocked ? task.reward + " restored." : progress > task.progress && listsAreOriginal(task) ?
       (progress % 5 === 0 ? chapterNames[progress / 5 - 1] + " is fully lit." :
         checkpointLabel(task, progress) + " complete. A new lantern is lit.") : "Checkpoint saved.";
-  notify(message, allowUndo ? { task, updated, entry } : null);
+  notify(message + (coins ? " +" + coins + (coins === 1 ? " coin." : " coins.") : ""),
+    allowUndo ? { task, updated, entry, beforeCity } : null);
   freshCheckpoint = null;
   return true;
 }
@@ -497,7 +504,7 @@ function undoLastCheckpoint() {
   const pending = undoProgress;
   if (!pending || taskFor(pending.task.id) !== pending.updated) return;
   const tasks = state.tasks.map((item) => item === pending.updated ? pending.task : item);
-  if (!save({ ...state, tasks, journal: state.journal.filter((entry) => entry !== pending.entry) })) return;
+  if (!save({ ...state, city: pending.beforeCity, tasks, journal: state.journal.filter((entry) => entry !== pending.entry) })) return;
   notify("Last checkpoint undone.");
   if ($("#session-dialog").open) {
     fillSession(pending.task);
@@ -508,7 +515,66 @@ function undoLastCheckpoint() {
 }
 
 
-function drawCity(restored, tram, light, newestLamp) {
+function refreshCity() {
+  const { city, tasks } = state;
+  const mood = window.cityLife.mood(city, Date.now());
+  const hero = $(".hero");
+  const woke = paintedMood && paintedMood !== "awake" && mood.key === "awake";
+  hero.dataset.mood = mood.key;
+  hero.style.setProperty("--city-brightness", String(0.47 + mood.strength * 0.53));
+  if (woke) {
+    hero.classList.add("city-waking");
+    $("#city-open").classList.add("city-waking");
+    setTimeout(() => {
+      hero.classList.remove("city-waking");
+      $("#city-open").classList.remove("city-waking");
+    }, 2400);
+  }
+  if (mood.key !== paintedMood) window.studyQuotes.setStrict(mood.key !== "awake");
+  paintedMood = mood.key;
+  const restored = tasks.filter(done).length;
+  const tram = tramReady() && mood.key !== "dormant";
+  const vocabulary = taskFor("1");
+  const lamps = listsAreOriginal(vocabulary) ? vocabulary.progress + (vocabulary.progress === 1 ? " lantern · " : " lanterns · ") : "";
+  $("#city-status").textContent = mood.label + " · " + lamps + restored + (restored === 1 ? " location" : " locations") +
+    (tramReady() ? tram ? " · Tram running" : " · Tram parked" : "");
+  $("#city-mood").textContent = mood.text;
+  $(".city-tram").hidden = !tram;
+  drawCity(restored, tram, tasks.reduce((sum, task) => sum + task.progress / task.total, 0), lightPosition(), mood, city.owned);
+  const overview = $("#city-glance");
+  const thumbnail = overview.getContext("2d");
+  overview.style.setProperty("--city-brightness", String(0.47 + mood.strength * 0.53));
+  if (thumbnail) {
+    thumbnail.clearRect(0, 0, overview.width, overview.height);
+    thumbnail.drawImage($("#city"), 430, 82, 770, 248, 0, 0, overview.width, overview.height);
+  }
+  if (displayedTreasury === city) return;
+  displayedTreasury = city;
+  $("#city-coins").textContent = city.coins + (city.coins === 1 ? " coin" : " coins");
+  $("#city-open span").textContent = "City · " + city.coins;
+  $("#city-upgrades").innerHTML = window.cityLife.upgrades.map(({ id, name, detail, price }) => {
+    const owned = city.owned.includes(id);
+    return '<article><strong>' + name + '</strong><p>' + detail + '</p><button class="outline" type="button" data-upgrade="' + id +
+      '"' + (owned || city.coins < price ? ' disabled' : '') + '>' + (owned ? "Built" : "Build · " + price + " coins") + '</button></article>';
+  }).join("");
+}
+
+$("#city-open").addEventListener("click", () => {
+  $("#city-shop").open = true;
+  $(".hero").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+});
+
+$("#city-upgrades").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-upgrade]");
+  if (!button) return;
+  const upgrade = window.cityLife.upgrades.find(({ id }) => id === button.dataset.upgrade);
+  const city = window.cityLife.buy(state.city, upgrade?.id);
+  if (!city || !save({ ...state, city })) return;
+  notify(upgrade.name + " built. Look for it in the skyline.");
+  $("#city-shop summary").focus({ preventScroll: true });
+});
+
+function drawCity(restored, tram, light, newestLamp, mood, owned) {
   const canvas = $("#city");
   const context = canvas.getContext("2d");
   if (!context) return;
@@ -577,7 +643,7 @@ function drawCity(restored, tram, light, newestLamp) {
     for (let wy = y + 10; wy < floor - 6; wy += 13) {
       for (let wx = x + 5; wx < x + w - 6; wx += 10) {
         const warmth = random();
-        const bright = warmth < (lit ? .82 : .13);
+        const bright = warmth < (lit ? .82 : .28) * mood.strength;
         context.fillStyle = bright ? (warmth < .12 ? "#ffd596" : "#c68770") : "#16182d";
         if (bright && lit) {
           context.shadowColor = "#ffb45b";
@@ -654,6 +720,45 @@ function drawCity(restored, tram, light, newestLamp) {
   haze.addColorStop(1, "#201c30");
   context.fillStyle = haze;
   context.fillRect(0, 310, width, 40);
+  drawUpgrades(context, area, owned, mood.strength);
+}
+
+function drawUpgrades(context, area, owned, strength) {
+  function rect(x, y, width, height, color) {
+    context.fillStyle = color;
+    context.fillRect(x, y, width, height);
+  }
+  if (owned.includes("fountain")) {
+    area([[624, 320], [647, 307], [704, 307], [730, 319], [704, 334], [647, 334]], "#71677f");
+    area([[636, 320], [653, 312], [696, 312], [716, 320], [697, 329], [653, 329]], "#4f929e");
+    rect(672, 302, 7, 20, "#a3bfca");
+    context.lineWidth = 2;
+    context.strokeStyle = strength > .5 ? "#beeff1" : "#628d9d";
+    context.beginPath();
+    context.moveTo(653, 320);
+    context.quadraticCurveTo(661, 289, 674, 301);
+    context.quadraticCurveTo(686, 287, 698, 320);
+    context.stroke();
+  }
+  if (owned.includes("market")) {
+    for (let stall = 0; stall < 3; stall += 1) {
+      const x = 779 + stall * 42;
+      const y = 295 - stall * 6;
+      rect(x + 3, y, 29, 20, "#4b3544");
+      rect(x + 6, y + 3, 23, 9, strength > .5 ? "#ecbf7c" : "#5b495b");
+      area([[x, y], [x + 7, y - 10], [x + 29, y - 10], [x + 36, y], [x + 36, y + 3], [x, y + 3]], stall % 2 ? "#b78186" : "#a65b69");
+      for (let stripe = 5; stripe < 33; stripe += 8) rect(x + stripe, y - 3, 4, 6, "#edc5a0");
+    }
+  }
+  if (owned.includes("balcony")) {
+    rect(1046, 149, 45, 5, "#c18970");
+    rect(1046, 140, 45, 2, "#e8b585");
+    for (let post = 1047; post < 1090; post += 7) rect(post, 141, 2, 10, "#e8b585");
+    area([[1069, 88], [1096, 92], [1088, 100], [1069, 100]], "#bd677c");
+    rect(1081, 92, 3, 5, "#f5d195");
+  }
 }
 
 render();
+setInterval(() => { if (!document.hidden) refreshCity(); }, 5_000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCity(); });

@@ -19,15 +19,27 @@
     ["Close the book for a moment. See what your mind can carry on its own.", "Lamplight"],
     ["You’ve already crossed the hardest stretch of this word: the moment you decided to try it again.", "Lamplight"]
   ];
+  const strictQuotes = [
+    ["King Fate, remember how it feels to wish you’d started earlier. You still have this hour. Use the next five minutes.", "A royal reckoning"],
+    ["The ache of regret lasts longer than the discomfort of opening the book. Open it.", "Lamplight"],
+    ["Your Majesty, you gave yourself an order. Take the next unfinished piece of work and see it through.", "A royal reckoning"],
+    ["Picture the Porsche keys, then picture an evening spent putting the work off. Which memory do you want to keep?", "The road ahead"],
+    ["If you already know you’ll wish you had done it, take that as your answer. Do the next piece now.", "Lamplight"],
+    ["King Fate, your attention is yours to command. Give it to one page before you give it away again.", "A royal reckoning"],
+    ["Recall the question you wished you’d practiced. Find it now, while you still have time to get it wrong and learn.", "Lamplight"],
+    ["The road to the Porsche runs through plenty of evenings like this one. Put today’s mile behind you.", "The road ahead"]
+  ];
   const line = document.querySelector("#study-quote");
   const credit = document.querySelector("#quote-credit");
   const next = document.querySelector("#next-quote");
   const intervalMs = 75_000;
   let index = 0;
+  let strictIndex = 0;
+  let strict = false;
   let timer;
 
   function showQuote() {
-    const [text, attribution, source] = quotes[index];
+    const [text, attribution, source] = strict ? strictQuotes[strictIndex] : quotes[index];
     line.textContent = "“" + text + "”";
     if (source) {
       const link = document.createElement("a");
@@ -48,10 +60,22 @@
 
   function advance(manual) {
     line.setAttribute("aria-live", manual ? "polite" : "off");
-    index = (index + 1) % quotes.length;
+    if (strict) strictIndex = (strictIndex + 1) % strictQuotes.length;
+    else index = (index + 1) % quotes.length;
     showQuote();
     schedule();
   }
+
+  window.studyQuotes = {
+    setStrict(value) {
+      if (strict === value) return;
+      strict = value;
+      line.closest(".study-quote").classList.toggle("quote-strict", value);
+      line.setAttribute("aria-live", "off");
+      showQuote();
+      schedule();
+    }
+  };
 
   next.addEventListener("click", () => advance(true));
   document.addEventListener("visibilitychange", schedule);
