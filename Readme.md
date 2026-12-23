@@ -14,6 +14,7 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 
 - **Edit** an existing task to adjust its finish line, planned day, difficulty, priority, progress units, or tram milestone status. **Add task** creates a new task and assigns a location based on difficulty.
 - Lamplight opens with your current quest filling the window. Press **Escape** to reveal the controls and game menu, then press it again to return to the scene. **Route** lets you choose or edit goals. **City** opens the skyline and treasury.
+- Ambience follows the scene, from birds and wind in the fields to running water at the bridge. A browser may wait for your first keypress or click before playing sound. The Escape menu has a volume slider and mute switch, and Lamplight remembers both settings.
 - **Exam dates** lets you update the seeded HCI and GRE dates or add another exam.
 - Pick a task from **Recommended next** or open any task on the route. Recommendations consider deadlines, planned days, priority, and saved checkpoints. Suggested task order does not prevent you from opening another task.
 - At the top of the expedition, the live quest shows your current vocabulary list. Set a target of 1–120 minutes, press **Start**, and drag **Adjust pace** forward or back as needed. You can pause, reset, or turn ambient motion off. Your timing settings are saved per list.

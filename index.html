@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="expedition.css">
 <link rel="stylesheet" href="quest.css">
 <script src="quotes.js" defer></script>
+<script src="ambience.js" defer></script>
 <script src="quest.js" defer></script>
 <script src="city-life.js" defer></script>
 <script src="app.js" defer></script>
@@ -21,6 +22,12 @@
     <button data-view="city" id="city-open"><canvas id="city-glance" width="94" height="30" aria-hidden="true"></canvas><span>City</span></button>
     <button data-view="route">Route</button>
   </nav>
+  <div class="sound-menu" role="group" aria-label="Ambient sound">
+    <label for="ambient-volume">Ambience</label>
+    <input type="range" id="ambient-volume" min="0" max="100" step="1">
+    <output id="ambient-level" for="ambient-volume"></output>
+    <button class="outline" type="button" id="ambient-mute" aria-label="Mute ambience" aria-pressed="false">Mute</button>
+  </div>
   <button class="outline" id="exams">Exam dates</button>
 </header>
 <main>

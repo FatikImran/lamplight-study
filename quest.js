@@ -672,5 +672,13 @@ window.vocabQuest = (() => {
     }
   }
 
-  return { mount, showStudyScene };
+  function soundscape(task) {
+    if (!task) return null;
+    if (task.id === "1" && task.unit === "lists" && task.total === 26) {
+      return chapterFor(Math.min(26, task.progress + 1)).mode;
+    }
+    return (studyScenes[task.id] || customScene).mode;
+  }
+
+  return { mount, showStudyScene, soundscape };
 })();

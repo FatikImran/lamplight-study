@@ -184,6 +184,7 @@ function render() {
 function renderPlay() {
   const task = view === "play" ? taskFor(questId) || recommend() || state.tasks.find((item) => !done(item)) : null;
   if (task && task.id !== questId) rememberQuest(task.id);
+  window.ambience.setScene(view === "city" ? "city" : window.vocabQuest.soundscape(task));
   const vocabulary = listsAreOriginal(task);
   window.vocabQuest.mount(vocabulary && !done(task) ? task.progress + 1 : null, () => {
     const current = taskFor(questId);
