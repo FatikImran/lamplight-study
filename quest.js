@@ -567,6 +567,7 @@ window.vocabQuest = (() => {
       }
     }
     const [x, y] = avatarPoint(step, chapter.mode);
+    ctx.canvas.style.setProperty("--camera-x", (x / width * 100).toFixed(2) + "%");
     const direction = chapter.mode === "bridge" || Math.min(3, Math.floor(step / 9)) % 2 === 0 ? 1 : -1;
     const active = motion() && (chapter.study ? working :
       pace.started !== null || Date.now() - lastScrub < 450 || celebrationPhase !== null);
@@ -652,7 +653,7 @@ window.vocabQuest = (() => {
     const from = previous / task.total;
     const started = performance.now();
     const advancing = target > from && motion();
-    const dialog = world.closest("dialog");
+    const dialog = document.querySelector("#session-dialog");
 
     function paint(now) {
       const elapsed = Math.max(0, now - started);

@@ -60,8 +60,84 @@
 .study-quote.quote-strict{border-color:#a67569;background:linear-gradient(110deg,#3e2836,#292139 70%)}
 @media(prefers-reduced-motion:reduce){.hero #city{transition:none}.hero.city-waking::after{animation:none;opacity:0}}
 #city-open{display:flex;align-items:center;gap:6px}
-#city-glance{position:static;width:55px;height:auto;display:block;border:1px solid #6c506d;border-radius:4px;filter:brightness(var(--city-brightness,1));transition:filter 1.6s ease}
+#city-glance{position:static;z-index:auto;width:55px;height:auto;display:block;border:1px solid #6c506d;border-radius:4px;filter:brightness(var(--city-brightness,1));transition:filter 1.6s ease}
 #city-open.city-waking{animation:city-glance-wake 2.3s ease-out}
 @keyframes city-glance-wake{30%{box-shadow:0 0 15px #ffc46b9a;color:#ffe1a0}100%{box-shadow:none}}
 @media(max-width:650px){#city-glance{display:none}}
 @media(prefers-reduced-motion:reduce){#city-glance{transition:none}#city-open.city-waking{animation:none}}
+
+.game-menu{position:sticky;top:0;z-index:3;background:#131425f5;border-bottom:1px solid #483a54;max-width:none;padding-inline:max(18px,calc((100vw - 1192px)/2));box-shadow:0 8px 26px #0a091866}
+.game-menu nav{gap:5px;padding:4px;border:1px solid #39334a;border-radius:10px;background:#100f20}
+.game-menu nav button{white-space:nowrap;padding:.45rem .8rem}
+.game-menu nav .selected{background:#42314a;color:#ffdb9c;box-shadow:inset 0 0 0 1px #75586b}
+main{padding-top:14px}
+body[data-screen=play] .live-quest{border-color:#a78188;box-shadow:0 16px 48px #090817cf}
+body[data-screen=play] .quest-screen canvas{max-height:calc(100svh - 410px);min-height:220px;object-fit:contain}
+#quest-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:10px}
+#session-dialog.game-session[open]{position:static;width:100%;max-width:none;max-height:none;overflow:visible;margin:0;padding:0;box-shadow:none}
+.game-session .dialog-head{margin:0}
+.game-session .dialog-head .close{display:none}
+.game-session form{padding:17px;display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,.42fr);gap:10px 17px;align-items:start}
+.game-session .dialog-head,.game-session #session-detail,.game-session #session-reward{grid-column:1/-1}
+.game-session #session-detail{color:var(--muted)}
+.game-session #session-reward{margin:0}
+.game-session .session-world{grid-column:1;grid-row:4/11;margin:0}
+.game-session :is(#session-trail,.manual-progress,label,#one-more,#step,.dialog-actions){grid-column:2}
+.game-session :is(#session-trail,.dialog-actions,label){margin:0}
+.game-session .dialog-actions{flex-wrap:wrap}
+body[data-screen=city] .hero{height:clamp(260px,40vw,440px);scroll-margin-top:90px}
+body[data-screen=city] .hero canvas{object-fit:fill}
+body[data-screen=city] .hero-shade{background:linear-gradient(90deg,#151528eb,#19182c70 36%,transparent 68%)}
+body[data-screen=city] .city-shop{margin-bottom:16px}
+.upgrade-number{display:inline-grid;place-items:center;min-width:22px;height:22px;border:1px solid #a67c72;border-radius:50%;color:#f5d394;font-size:12px}
+@media(max-width:760px){
+  .game-menu{padding:8px 12px}
+  .game-menu nav{order:3;width:100%;justify-content:center}
+  .game-menu nav button{padding:.35rem .7rem}
+  body[data-screen=play] .quest-screen canvas{max-height:none;min-height:0}
+  .game-session form{display:block;padding:12px}
+  .game-session form>*{margin-bottom:9px!important}
+  body[data-screen=city] .hero{scroll-margin-top:126px}
+}
+
+/* Play is the game camera. Escape reveals the controls without changing the scene. */
+.game-menu{display:none}
+body[data-menu-open] .game-menu{display:flex;position:fixed;inset:0 0 auto;z-index:8}
+body:not([data-screen=play])[data-menu-open] main{padding-top:90px}
+body[data-screen=play]{overflow:hidden;background:#171627}
+body[data-screen=play] main{max-width:none;padding:0}
+body[data-screen=play] .live-quest{position:fixed;inset:0;margin:0;border:0;border-radius:0;overflow:visible;background:transparent;box-shadow:none;pointer-events:none}
+body[data-screen=play] .quest-screen,body[data-screen=play] .session-world{position:fixed;inset:0;width:100%;height:100%;margin:0;border:0;border-radius:0;z-index:0;pointer-events:none}
+body[data-screen=play] :is(.quest-screen,.session-world) canvas{width:100%;height:100%;max-height:none;min-height:0;object-fit:cover;object-position:var(--camera-x,50%) 50%}
+body[data-screen=play] .session-world figcaption{display:none}
+body[data-screen=play] :where(.quest-header,.quest-hud,.quest-banner,.quest-controls,.quest-route,#quest-actions,.quest-finale){display:none}
+body[data-screen=play] #session-dialog.game-session[open]{display:none}
+body[data-screen=play]:not([data-menu-open]) #quest-actions{display:none}
+body[data-screen=play] .study-quote,body[data-screen=play] .study-quote.quote-strict{position:fixed;z-index:2;inset:3.5vh 0 auto;display:block;width:min(790px,84vw);margin:0 auto;padding:0;border:0;border-radius:0;background:transparent;text-align:center;pointer-events:none}
+body[data-screen=play] .study-quote blockquote{color:#fff8eb;font-size:clamp(17px,2.2vw,29px);line-height:1.26;text-wrap:balance;text-shadow:0 2px 3px #31223b,0 1px 12px #31223b}
+body[data-screen=play] .study-quote :is(.quote-mark,figcaption,button){display:none}
+body[data-screen=play][data-menu-open] .study-quote{top:94px}
+body[data-screen=play][data-menu-open] .study-quote figcaption{display:block;color:#fff2d7;text-shadow:0 1px 3px #26192e;pointer-events:auto}
+body[data-screen=play][data-menu-open] .study-quote button{display:inline-block;pointer-events:auto;margin-top:5px;background:#221c32cc}
+body[data-screen=play][data-menu-open] :is(.quest-controls,.quest-header,.quest-finale,#quest-actions){pointer-events:auto;position:fixed;z-index:4;border:1px solid #b38a775f;border-radius:12px;background:#1d192de8;box-shadow:0 8px 30px #110c2180}
+body[data-screen=play][data-menu-open] .quest-header{display:flex;left:16px;bottom:126px;max-width:calc(100% - 32px);padding:9px 12px}
+body[data-screen=play][data-menu-open] .quest-header h2{font-size:24px}
+body[data-screen=play][data-menu-open] .quest-controls{display:grid;inset:auto 16px 16px;padding:9px 12px}
+body[data-screen=play][data-menu-open] #quest-actions:not([hidden]){display:flex;inset:auto 16px 76px auto;margin:0;padding:4px}
+body[data-screen=play][data-menu-open] .quest-finale{display:block;bottom:100px;left:16px}
+body[data-screen=play][data-menu-open] #session-dialog.game-session[open]{display:block;position:fixed;inset:auto 16px 16px auto;z-index:4;width:min(360px,calc(100% - 32px));max-height:calc(100% - 172px);overflow:auto;margin:0;background:#1d192df2;border:1px solid #b38a775f;border-radius:12px}
+body[data-screen=play][data-menu-open] .game-session form{display:block;padding:12px}
+body[data-screen=play][data-menu-open] .game-session form>*{margin-bottom:7px}
+body[data-screen=play][data-menu-open]:has(.game-session[open]) #quest-actions:not([hidden]){inset:auto auto 16px 16px}
+body[data-screen=play]:not([data-menu-open]) #toast{display:none}
+body[data-screen=play] #toast{z-index:10;bottom:auto;top:78px}
+@media(max-width:760px){
+  body:not([data-screen=play])[data-menu-open] main{padding-top:118px}
+  body[data-screen=play][data-menu-open] .study-quote{top:122px}
+  body[data-screen=play][data-menu-open] .quest-header{bottom:171px}
+  body[data-screen=play][data-menu-open] #quest-actions:not([hidden]){bottom:119px}
+  body[data-screen=play][data-menu-open] #session-dialog.game-session[open]{max-height:calc(100% - 210px)}
+  body[data-screen=play] #toast{top:110px}
+}
+body[data-screen=play][data-menu-open] .quest-route{position:fixed;display:flex;inset:auto auto 76px 16px;z-index:4;width:min(58%,690px);border:1px solid #b38a775f;border-radius:8px;background:#201a30e8}
+@media(max-width:760px){body[data-screen=play][data-menu-open] .quest-route{display:none}}

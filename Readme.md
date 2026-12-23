@@ -2,7 +2,7 @@
 
 Lamplight is a local laptop study app. Completing study tasks restores an illustrated hillside city and its tram. The initial expedition follows Fatik’s December 2026 GRE and HCI preparation.
 
-![Live vocabulary quest showing a partially harvested field and adjustable pace](docs/live-quest.png)
+![Full-window vocabulary quest with a quote over the sky](docs/live-quest.png)
 
 ## Run on your laptop
 
@@ -13,6 +13,7 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 ## Use the campaign
 
 - **Edit** an existing task to adjust its finish line, planned day, difficulty, priority, progress units, or tram milestone status. **Add task** creates a new task and assigns a location based on difficulty.
+- Lamplight opens with your current quest filling the window. Press **Escape** to reveal the controls and game menu, then press it again to return to the scene. **Route** lets you choose or edit goals. **City** opens the skyline and treasury.
 - **Exam dates** lets you update the seeded HCI and GRE dates or add another exam.
 - Pick a task from **Recommended next** or open any task on the route. Recommendations consider deadlines, planned days, priority, and saved checkpoints. Suggested task order does not prevent you from opening another task.
 - At the top of the expedition, the live quest shows your current vocabulary list. Set a target of 1–120 minutes, press **Start**, and drag **Adjust pace** forward or back as needed. You can pause, reset, or turn ambient motion off. Your timing settings are saved per list.
@@ -20,9 +21,9 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 - Each area has its own activity and each list has a named project. Finished projects stay visible in the background of later scenes in the same area. The project strip marks the current build and tells you which list opens the next area.
 - Open a location on the city map to see its focus scene. The GRE guide charts the mountain pass, the error log repairs workshop gears, and the Princeton book builds the observatory. Use **Finish next page** or **Finish next entry** to animate one unit, or save a cumulative checkpoint to animate several at once. Each scene restores from your saved study progress.
 - The city starts to quiet after an hour without new study progress and becomes dormant after four hours. Its lights and quotes reflect time away, even while the browser is closed. Logging a new checkpoint wakes it. Notes, pace changes, and re-entering previously credited work leave the clock alone.
-- Open **City** at the top to see the treasury. New progress earns coins toward each task’s budget, and finishing the task adds a bonus. Spend coins on a fountain, night market, or royal balcony that appears in the skyline. Existing saved progress is credited once when you first open this version.
+- Open **City** at the top to see the treasury. New progress earns coins toward each task’s budget, and finishing the task adds a bonus. Spend coins on a fountain in the lower plaza, a night market beside the tramline, or a royal balcony on the hilltop tower. **Show on skyline** highlights the matching numbered marker. Existing saved progress is credited once when you first open this version.
 - Use **Adjust progress manually** and **Save checkpoint** to enter a cumulative total or record where to pick up. **One more step** suggests a short action based on the checkpoint or task. **Mark complete** restores the task’s location.
-- Open **Journal** to see your checkpoints and restored locations. The tram opens when all tasks marked as tram milestones are complete.
+- The tram opens when all tasks marked as tram milestones are complete.
 
 The initial route tracks 25 vocabulary lists and a final 250-word list, HCI study, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. HCI study and missed vocabulary start as single milestones so you can supply the syllabus or review count when you know it.
 

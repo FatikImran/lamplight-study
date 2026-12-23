@@ -73,7 +73,7 @@ function load() {
 }
 
 let state = load();
-let view = "expedition";
+let view = "play";
 let filter = "open";
 let editingId = null;
 let activeId = null;
@@ -82,6 +82,11 @@ let undoProgress = null;
 let freshCheckpoint = null;
 let paintedMood = null;
 let displayedTreasury = null;
+let selectedUpgrade = null;
+let menuOpen = false;
+const questStorageKey = "lamplight-current-quest";
+let questId = null;
+try { questId = localStorage.getItem(questStorageKey); } catch { /* Use the recommended quest. */ }
 
 function notify(message, undo = null) {
   const toast = $("#toast");
@@ -151,32 +156,95 @@ function taskRow(task, index) {
 function render() {
   const completed = state.tasks.filter(done).length;
   refreshCity();
-  const vocabulary = taskFor("1");
-  const liveVocabulary = view === "expedition" && listsAreOriginal(vocabulary) && !done(vocabulary);
-  window.vocabQuest.mount(liveVocabulary ? vocabulary.progress + 1 : null, () => {
-    const current = taskFor("1");
-    return listsAreOriginal(current) && !done(current) && recordProgress(current, current.progress + 1, current.note, true);
-  }, view === "expedition" && listsAreOriginal(vocabulary) && done(vocabulary));
+  renderPlay();
+  $(".hero").hidden = view !== "city";
+  $("#city-shop").hidden = view !== "city";
+  $("#dates").hidden = view !== "route";
+  $(".study-quote").hidden = view !== "play";
+  document.body.dataset.screen = view;
   $("#dates").innerHTML = [...state.exams].sort((a, b) => a.date.localeCompare(b.date)).map((exam) => '<div class="exam-chip"><strong>' + escapeHtml(exam.name) + '</strong><span>' + escapeHtml(formatDate(exam.date)) + '</span></div>').join("");
   document.querySelectorAll("[data-view]").forEach((button) => {
     button.classList.toggle("selected", button.dataset.view === view);
     button.setAttribute("aria-pressed", String(button.dataset.view === view));
   });
-  if (view === "journal") {
-    $("#content").innerHTML = '<div class="section-head"><div><h2>Expedition journal</h2><p class="muted">The work behind every discovery.</p></div></div><section class="card">' + (state.journal.length ? [...state.journal].reverse().map((entry) =>
-      '<article class="journal-entry"><small>' + escapeHtml(formatDate(entry.date)) + ' · ' + (entry.reward ? "Location restored" : "Checkpoint") + '</small><h3>' + escapeHtml(entry.title) + '</h3><div class="reward">' + escapeHtml(entry.reward || entry.progress) + '</div>' + (entry.note ? '<p>' + escapeHtml(entry.note) + '</p>' : '') + '</article>').join("") : '<p class="muted">Your completed tasks and saved checkpoints will appear here.</p>') + '</section>';
+  if (view === "play" || view === "city") {
+    $("#content").innerHTML = view === "city" ? cityMap() : "";
     return;
   }
   const tasks = state.tasks.filter((task) => filter === "all" || (filter === "done" ? done(task) : filter === "today" ? !done(task) && (!task.day || task.day <= today()) : !done(task)));
   const next = recommend();
-  const trailTask = vocabulary && !done(vocabulary) ? vocabulary : next || vocabulary;
   const milestones = tramTasks();
   const tramCount = milestones.filter(done).length;
   const tabs = [["open", "Open"], ["today", "Available today"], ["done", "Completed"], ["all", "All tasks"]];
-  $("#content").innerHTML = (trailTask ? trailPanel(trailTask) : "") + cityMap() + '<div class="columns"><section><div class="section-head"><div><h2>Your route</h2><p class="muted">' + completed + ' of ' + state.tasks.length + ' tasks completed</p></div><button class="gold" id="add-task">+ Add task</button></div><div class="view-filters" aria-label="Task filters">' + tabs.map(([id, label]) => '<button aria-pressed="' + (filter === id) + '" class="' + (filter === id ? "selected" : "") + '" data-filter="' + id + '">' + label + '</button>').join("") + '</div>' + (tasks.length ? tasks.map((task) => taskRow(task, state.tasks.indexOf(task))).join("") : '<p class="empty card">No tasks in this view.</p>') +
+  $("#content").innerHTML = cityMap() + '<div class="columns"><section><div class="section-head"><div><h2>Your route</h2><p class="muted">' + completed + ' of ' + state.tasks.length + ' tasks completed</p></div><button class="gold" id="add-task">+ Add task</button></div><div class="view-filters" aria-label="Task filters">' + tabs.map(([id, label]) => '<button aria-pressed="' + (filter === id) + '" class="' + (filter === id ? "selected" : "") + '" data-filter="' + id + '">' + label + '</button>').join("") + '</div>' + (tasks.length ? tasks.map((task) => taskRow(task, state.tasks.indexOf(task))).join("") : '<p class="empty card">No tasks in this view.</p>') +
     '</section><aside class="sidebar"><section class="card featured"><div class="eyebrow">RECOMMENDED NEXT</div>' + (next ? '<h2>' + escapeHtml(next.title) + '</h2><small>' + escapeHtml(reason(next)) + '</small><p>' + escapeHtml(next.note || next.detail || "Choose a concrete finish line and begin.") + '</p><div class="reward">✦ &nbsp; ' + escapeHtml(next.reward) + '</div><button class="outline" data-start="' + escapeHtml(next.id) + '">' + (next.progress || next.note ? "Resume expedition" : "Start expedition") + '</button>' + quickButton(next, true) : '<h2>Your route is clear</h2><p class="muted">Add a task or choose one from your route.</p>') +
     '</section><section class="card tram"><div class="eyebrow">CAMPAIGN MILESTONE</div><h2>' + (tramReady() ? "The tram is running" : "Restore the hillside tram") + '</h2><div class="bar" role="progressbar" aria-label="Tram restoration" aria-valuemin="0" aria-valuemax="' + (milestones.length || 1) + '" aria-valuenow="' + tramCount + '"><span style="--progress:' + (milestones.length ? tramCount / milestones.length * 100 : 0) + '%"></span></div><p class="muted">' + (milestones.length ? tramCount + " of " + milestones.length + " milestones complete" : "Choose tram milestones in the task editor.") + '</p><ul class="tram-list">' + milestones.map((task) => '<li><b>' + (done(task) ? "✓" : "◇") + '</b>' + escapeHtml(task.title) + '</li>').join("") + '</ul></section></aside></div>';
 }
+
+function renderPlay() {
+  const task = view === "play" ? taskFor(questId) || recommend() || state.tasks.find((item) => !done(item)) : null;
+  if (task && task.id !== questId) rememberQuest(task.id);
+  const vocabulary = listsAreOriginal(task);
+  window.vocabQuest.mount(vocabulary && !done(task) ? task.progress + 1 : null, () => {
+    const current = taskFor(questId);
+    return listsAreOriginal(current) && !done(current) && recordProgress(current, current.progress + 1, current.note, true);
+  }, vocabulary && done(task));
+
+  const dialog = $("#session-dialog");
+  const mounted = dialog.classList.contains("game-session");
+  if (task && !vocabulary) {
+    if (!mounted || activeId !== task.id || !dialog.open) {
+      if (dialog.open) dialog.close();
+      dialog.classList.add("game-session");
+      activeId = task.id;
+      $(".manual-progress").open = false;
+      fillSession(task);
+      dialog.show();
+    }
+  } else if (mounted) {
+    dialog.close();
+    dialog.classList.remove("game-session");
+    window.vocabQuest.showStudyScene(null);
+  }
+
+  const actions = $("#quest-actions");
+  actions.hidden = view !== "play" || (!vocabulary && task && !done(task));
+  if (view !== "play") return;
+  const next = !task || done(task) ? recommend() : null;
+  actions.innerHTML = (vocabulary ? '<button class="outline" data-log-vocab>Review trail &amp; edit progress</button>' : "") +
+    (next ? '<button class="gold" data-start="' + escapeHtml(next.id) + '">Next quest · ' + escapeHtml(next.title) + '</button>' : "") +
+    '<button class="outline" data-view="route">Open route</button>';
+}
+
+function rememberQuest(id) {
+  questId = id;
+  try { localStorage.setItem(questStorageKey, id); } catch { /* Keep the active session in memory. */ }
+}
+
+function navigate(screen) {
+  setMenu(false);
+  if (screen === view) return;
+  if ($("#session-dialog").open) $("#session-dialog").close();
+  view = screen;
+  if (screen === "city") $("#city-shop").open = true;
+  render();
+  window.scrollTo(0, 0);
+}
+
+function setMenu(open) {
+  menuOpen = open;
+  document.body.toggleAttribute("data-menu-open", open);
+  if (open) $(".game-menu [data-view].selected")?.focus({ preventScroll: true });
+  else if (document.activeElement?.closest(".game-menu, .quest-controls, #quest-actions, .game-session")) {
+    document.activeElement.blur();
+  }
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.repeat || $("dialog:modal")) return;
+  event.preventDefault();
+  setMenu(!menuOpen);
+});
 
 function openEditor(task) {
   editingId = task?.id ?? null;
@@ -289,7 +357,7 @@ function fillSession(task, previous) {
   $("#session-title").textContent = task.title;
   $("#session-detail").textContent = task.detail;
   $("#session-reward").textContent = "✦  " + task.reward + (done(task) ? " · Restored" : "");
-  window.vocabQuest.showStudyScene(task.id === "1" ? null : task, previous);
+  window.vocabQuest.showStudyScene(listsAreOriginal(task) ? null : task, previous);
   const form = $("#session-form");
   form.elements.progress.value = task.progress;
   form.elements.progress.min = 0;
@@ -338,15 +406,16 @@ $("#session-form").addEventListener("submit", (event) => {
   const progress = event.submitter?.value === "done" ? task.total : form.elements.progress.valueAsNumber;
   if (!Number.isInteger(progress) || progress < 0 || progress > task.total) return report(form.elements.progress, "Enter a whole number within the task total.");
   const note = form.elements.note.value.trim();
+  const modal = !$("#session-dialog").classList.contains("game-session");
   if (progress === task.progress && note === task.note) {
-    $("#session-dialog").close();
+    if (modal) $("#session-dialog").close();
     return;
   }
   if (recordProgress(task, progress, note)) {
-    if (task.id === "1" || progress === task.progress) $("#session-dialog").close();
+    if (modal) $("#session-dialog").close();
     else {
       fillSession(taskFor(task.id), task.progress);
-      if (done(taskFor(task.id))) $("#session-dialog .close").focus({ preventScroll: true });
+      if (done(taskFor(task.id))) $("#quest-actions button")?.focus({ preventScroll: true });
     }
   }
 });
@@ -360,11 +429,15 @@ document.addEventListener("click", (event) => {
   else if (button.dataset.advance) advanceTask(button);
   else if (button.id === "add-task") openEditor();
   else if (button.dataset.edit) openEditor(taskFor(button.dataset.edit));
-  else if (button.dataset.start) openSession(taskFor(button.dataset.start));
-  else if (button.dataset.view) {
-    view = button.dataset.view;
-    render();
-  } else if (button.dataset.filter) {
+  else if (button.hasAttribute("data-log-vocab")) openSession(taskFor(questId));
+  else if (button.dataset.start) {
+    setMenu(false);
+    rememberQuest(button.dataset.start);
+    if (view === "play") render();
+    else navigate("play");
+    window.scrollTo(0, 0);
+  } else if (button.dataset.view) navigate(button.dataset.view);
+  else if (button.dataset.filter) {
     filter = button.dataset.filter;
     render();
   }
@@ -437,19 +510,6 @@ function routeTiles(task) {
   }).join("") + '</div>';
 }
 
-function trailPanel(task) {
-  const vocabulary = listsAreOriginal(task);
-  const status = done(task) ? task.reward + " restored" : vocabulary ?
-    checkpointLabel(task, task.progress + 1) + (task.progress === 25 ? "" : " · 50 words") :
-    (task.progress ? task.progress + " of " : "") + task.total + " " + task.unit;
-  return '<section class="trail-panel" aria-labelledby="trail-title"><header class="trail-header"><div>' +
-    '<p class="eyebrow">' + (vocabulary ? "VOCABULARY EXPEDITION" : "STUDY EXPEDITION") + '</p>' +
-    '<h2 id="trail-title">' + escapeHtml(vocabulary ? "The Lantern Trail" : task.title) + '</h2><p class="muted">' +
-    escapeHtml(status) + '</p></div><div class="trail-actions">' + quickButton(task) +
-    '<button class="outline" data-start="' + escapeHtml(task.id) + '">' + (done(task) ? "Review" : "Open focus session") +
-    '</button></div></header>' + routeTiles(task) + '</section>';
-}
-
 function lightPosition() {
   return freshCheckpoint?.id === "1" ? (taskFor("1")?.progress ?? 0) - 1 : -1;
 }
@@ -493,7 +553,7 @@ function advanceTask(button) {
     }
     const replacement = [...document.querySelectorAll(zone + " [data-advance]")].find((item) => item.dataset.advance === task.id);
     const fallback = dialog ? $("#session-undo") : $("#undo-progress");
-    (replacement || fallback).focus({ preventScroll: true });
+    (replacement || fallback)?.focus({ preventScroll: true });
     if (done(taskFor(task.id)) && dialog) {
       $("#session-reward").classList.add("restoration-flash");
     }
@@ -552,25 +612,30 @@ function refreshCity() {
   displayedTreasury = city;
   $("#city-coins").textContent = city.coins + (city.coins === 1 ? " coin" : " coins");
   $("#city-open span").textContent = "City · " + city.coins;
-  $("#city-upgrades").innerHTML = window.cityLife.upgrades.map(({ id, name, detail, price }) => {
+  $("#city-upgrades").innerHTML = window.cityLife.upgrades.map(({ id, name, detail, price }, index) => {
     const owned = city.owned.includes(id);
-    return '<article><strong>' + name + '</strong><p>' + detail + '</p><button class="outline" type="button" data-upgrade="' + id +
-      '"' + (owned || city.coins < price ? ' disabled' : '') + '>' + (owned ? "Built" : "Build · " + price + " coins") + '</button></article>';
+    return '<article><strong><span class="upgrade-number">' + (index + 1) + '</span> ' + name + '</strong><p>' + detail +
+      '</p><button class="outline" type="button" data-upgrade="' + id + '"' + (!owned && city.coins < price ? ' disabled' : '') +
+      '>' + (owned ? "Show on skyline" : "Build · " + price + " coins") + '</button></article>';
   }).join("");
 }
-
-$("#city-open").addEventListener("click", () => {
-  $("#city-shop").open = true;
-  $(".hero").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-});
 
 $("#city-upgrades").addEventListener("click", (event) => {
   const button = event.target.closest("[data-upgrade]");
   if (!button) return;
   const upgrade = window.cityLife.upgrades.find(({ id }) => id === button.dataset.upgrade);
+  if (!upgrade) return;
+  if (state.city.owned.includes(upgrade.id)) {
+    selectedUpgrade = upgrade.id;
+    refreshCity();
+    $(".hero").scrollIntoView({ block: "start" });
+    return;
+  }
   const city = window.cityLife.buy(state.city, upgrade?.id);
   if (!city || !save({ ...state, city })) return;
-  notify(upgrade.name + " built. Look for it in the skyline.");
+  selectedUpgrade = upgrade.id;
+  refreshCity();
+  notify(upgrade.name + " built and marked on the skyline.");
   $("#city-shop summary").focus({ preventScroll: true });
 });
 
@@ -757,8 +822,32 @@ function drawUpgrades(context, area, owned, strength) {
     area([[1069, 88], [1096, 92], [1088, 100], [1069, 100]], "#bd677c");
     rect(1081, 92, 3, 5, "#f5d195");
   }
+  if (view !== "city") return;
+  const markers = [[675, 277], [833, 254], [1084, 63]];
+  window.cityLife.upgrades.forEach(({ id }, index) => {
+    if (!owned.includes(id)) return;
+    const [x, y] = markers[index];
+    const selected = selectedUpgrade === id;
+    context.lineWidth = selected ? 3 : 1;
+    context.strokeStyle = selected ? "#ffe5ac" : "#b8916d";
+    context.beginPath();
+    context.moveTo(x, y + 10);
+    context.lineTo(x, y + 20);
+    context.stroke();
+    context.beginPath();
+    context.arc(x, y, selected ? 13 : 10, 0, Math.PI * 2);
+    context.fillStyle = selected ? "#ffe5ac" : "#21182c";
+    context.fill();
+    context.stroke();
+    context.fillStyle = selected ? "#34233a" : "#ffe5ac";
+    context.font = "bold 13px system-ui";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(String(index + 1), x, y + 1);
+  });
 }
 
+$("#play-session").append($(".session-world"), $("#session-dialog"));
 render();
 setInterval(() => { if (!document.hidden) refreshCity(); }, 5_000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCity(); });
