@@ -28,6 +28,8 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 
 The initial route tracks 25 vocabulary lists and a final 250-word list, 24 HCI lecture slides, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. Missed vocabulary starts as a single milestone until you know the review count.
 
+In the HCI quest, press **Escape** and choose any unfinished slide. The adjustable timer warms that slide’s Lecture Hall window as you study. **Finish slide** lights the window permanently and records the slide, even if you study out of order. Each slide remembers its own pace and planned minutes.
+
 ![Building the list 12 stone arch with the completed timber footbridge upstream](docs/bridge-quest.png)
 
 ![City treasury and the purchased Moonwell Fountain in the skyline](docs/city-treasury.png)

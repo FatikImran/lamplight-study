@@ -148,3 +148,4 @@ body[data-screen=play][data-menu-open] .quest-route{position:fixed;display:flex;
 .sound-menu output{min-width:30px;font-size:11px;color:#cab9cc;font-variant-numeric:tabular-nums}
 .sound-menu button{padding:.3rem .55rem;font-size:12px;white-space:nowrap}
 @media(max-width:760px){.sound-menu{order:4;width:100%;justify-content:center}body[data-screen=play][data-menu-open] .study-quote{top:162px}body:not([data-screen=play])[data-menu-open] main{padding-top:150px}}
+.quest-config select{width:auto;max-width:132px;padding:4px 7px;margin:0;font-size:12px}

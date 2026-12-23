@@ -96,7 +96,9 @@ let displayedTreasury = null;
 let selectedUpgrade = null;
 let menuOpen = false;
 let questId = null;
+let selectedSlide = 0;
 try { questId = localStorage.getItem(questStorageKey); } catch { /* Use the recommended quest. */ }
+try { selectedSlide = Number(localStorage.getItem("lamplight-current-hci-slide")); } catch { /* Start on the first unfinished slide. */ }
 
 function notify(message, undo = null) {
   const toast = $("#toast");
@@ -196,14 +198,21 @@ function renderPlay() {
   if (task && task.id !== questId) rememberQuest(task.id);
   window.ambience.setScene(view === "city" ? "city" : window.vocabQuest.soundscape(task));
   const vocabulary = listsAreOriginal(task);
-  window.vocabQuest.mount(vocabulary && !done(task) ? task.progress + 1 : null, () => {
+  const lecture = isHciSlides(task);
+  const timed = vocabulary || lecture;
+  const slides = lecture ? completedSlides(task) : [];
+  const slide = lecture && !done(task) ? nextSlide(slides) : null;
+  window.vocabQuest.mount(vocabulary && !done(task) ? task.progress + 1 : slide, (number) => {
     const current = taskFor(questId);
+    if (isHciSlides(current) && !done(current) && !completedSlides(current).includes(number)) {
+      return recordProgress(current, current.progress + 1, current.note, true, number);
+    }
     return listsAreOriginal(current) && !done(current) && recordProgress(current, current.progress + 1, current.note, true);
-  }, vocabulary && done(task));
+  }, timed && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null);
 
   const dialog = $("#session-dialog");
   const mounted = dialog.classList.contains("game-session");
-  if (task && !vocabulary) {
+  if (task && !timed) {
     if (!mounted || activeId !== task.id || !dialog.open) {
       if (dialog.open) dialog.close();
       dialog.classList.add("game-session");
@@ -219,12 +228,35 @@ function renderPlay() {
   }
 
   const actions = $("#quest-actions");
-  actions.hidden = view !== "play" || (!vocabulary && task && !done(task));
+  actions.hidden = view !== "play" || (!timed && task && !done(task));
   if (view !== "play") return;
   const next = !task || done(task) ? recommend() : null;
   actions.innerHTML = (vocabulary ? '<button class="outline" data-log-vocab>Review trail &amp; edit progress</button>' : "") +
     (next ? '<button class="gold" data-start="' + escapeHtml(next.id) + '">Next quest · ' + escapeHtml(next.title) + '</button>' : "") +
     '<button class="outline" data-view="route">Open route</button>';
+}
+
+function isHciSlides(task) {
+  return task?.id === "2" && task.unit === "slides" && task.total === 24;
+}
+
+function completedSlides(task) {
+  const stored = task.completedSlides;
+  if (Array.isArray(stored) && stored.length === task.progress && new Set(stored).size === stored.length &&
+      stored.every((slide) => Number.isInteger(slide) && slide >= 1 && slide <= task.total)) return stored;
+  return Array.from({ length: task.progress }, (_, index) => index + 1);
+}
+
+function nextSlide(completed) {
+  if (Number.isInteger(selectedSlide) && selectedSlide >= 1 && selectedSlide <= 24 && !completed.includes(selectedSlide)) return selectedSlide;
+  const remaining = Array.from({ length: 24 }, (_, index) => index + 1).filter((number) => !completed.includes(number));
+  return remaining.find((number) => number > selectedSlide) ?? remaining[0];
+}
+
+function selectSlide(number) {
+  selectedSlide = number;
+  try { localStorage.setItem("lamplight-current-hci-slide", String(number)); } catch { /* Keep the selection in memory. */ }
+  renderPlay();
 }
 
 function rememberQuest(id) {
@@ -304,6 +336,7 @@ $("#task-form").addEventListener("submit", (event) => {
   const difficulty = data.difficulty;
   const progress = previous && done(previous) ? total : previous?.progress ?? 0;
   const task = {
+    ...(previous?.completedSlides ? { completedSlides: previous.completedSlides } : {}),
     id: previous?.id ?? newId(), title, detail: data.detail.trim(), exam: data.exam, difficulty, day: data.day,
     priority: data.priority, total, unit, tram: form.elements.tram.checked, progress,
     after: previous?.after ?? [], note: previous?.note ?? "",
@@ -527,11 +560,17 @@ function lightPosition() {
   return freshCheckpoint?.id === "1" ? (taskFor("1")?.progress ?? 0) - 1 : -1;
 }
 
-function recordProgress(task, progress, note, allowUndo = false) {
+function recordProgress(task, progress, note, allowUndo = false, slideNumber) {
   const updated = { ...task, progress, note };
+  if (isHciSlides(task)) {
+    const slides = completedSlides(task);
+    const remaining = Array.from({ length: task.total }, (_, index) => index + 1).filter((number) => !slides.includes(number));
+    updated.completedSlides = slideNumber ? [...slides, slideNumber] : [...slides, ...remaining].slice(0, progress);
+  }
   const unlocked = done(updated) && !done(task);
   const wasReady = tramReady();
   const entry = journalEntry(updated, unlocked ? task.reward : "");
+  if (slideNumber) entry.progress = "Slide " + slideNumber + " · " + entry.progress;
   const tasks = state.tasks.map((item) => item.id === task.id ? updated : item);
   const beforeCity = state.city;
   const { city, coins } = window.cityLife.advance(beforeCity, task, updated, Date.now());
@@ -542,13 +581,13 @@ function recordProgress(task, progress, note, allowUndo = false) {
     return false;
   }
   const message = !wasReady && tramReady() ? "The hillside tram is running. Look for it on the hill." :
-    unlocked ? task.reward + " restored." : progress > task.progress && listsAreOriginal(task) ?
+    unlocked ? task.reward + " restored." : slideNumber ? "Slide " + slideNumber + " complete." : progress > task.progress && listsAreOriginal(task) ?
       (progress % 5 === 0 ? chapterNames[progress / 5 - 1] + " is fully lit." :
         checkpointLabel(task, progress) + " complete. A new lantern is lit.") : "Checkpoint saved.";
   notify(message + (coins ? " +" + coins + (coins === 1 ? " coin." : " coins.") : ""),
     allowUndo ? { task, updated, entry, beforeCity } : null);
   const finishedList = listsAreOriginal(updated) && progress > task.progress;
-  if (finishedList || unlocked) void window.ambience.reward("finish", coins);
+  if (finishedList || slideNumber || unlocked) void window.ambience.reward("finish", coins);
   else if (coins) void window.ambience.reward("coins", coins);
   freshCheckpoint = null;
   return true;
