@@ -535,6 +535,9 @@ function recordProgress(task, progress, note, allowUndo = false) {
         checkpointLabel(task, progress) + " complete. A new lantern is lit.") : "Checkpoint saved.";
   notify(message + (coins ? " +" + coins + (coins === 1 ? " coin." : " coins.") : ""),
     allowUndo ? { task, updated, entry, beforeCity } : null);
+  const finishedList = listsAreOriginal(updated) && progress > task.progress;
+  if (finishedList || unlocked) void window.ambience.reward("finish", coins);
+  else if (coins) void window.ambience.reward("coins", coins);
   freshCheckpoint = null;
   return true;
 }
@@ -636,6 +639,7 @@ $("#city-upgrades").addEventListener("click", (event) => {
   if (!city || !save({ ...state, city })) return;
   selectedUpgrade = upgrade.id;
   refreshCity();
+  void window.ambience.reward("upgrade");
   notify(upgrade.name + " built and marked on the skyline.");
   $("#city-shop summary").focus({ preventScroll: true });
 });

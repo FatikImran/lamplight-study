@@ -5,6 +5,8 @@ window.ambience = (() => {
   const volumeInput = document.querySelector("#ambient-volume");
   const level = document.querySelector("#ambient-level");
   const muteButton = document.querySelector("#ambient-mute");
+  const effectsInput = document.querySelector("#effects-volume");
+  const effectsLevel = document.querySelector("#effects-level");
   const Engine = window.AudioContext || window.webkitAudioContext;
   const fadeTime = 1.4;
   const profiles = {
@@ -37,16 +39,19 @@ window.ambience = (() => {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey));
       if (Number.isInteger(saved?.volume) && saved.volume >= 0 && saved.volume <= 100 && typeof saved.muted === "boolean") {
-        return saved;
+        const effects = Number.isInteger(saved.effects) && saved.effects >= 0 && saved.effects <= 100 ? saved.effects : 44;
+        return { volume: saved.volume, muted: saved.muted, effects };
       }
     } catch { /* Sound can still run for this session. */ }
-    return { volume: 38, muted: false };
+    return { volume: 38, muted: false, effects: 44 };
   }
 
   let settings = readSettings();
   let scene = null;
   let context;
   let master;
+  let effectsBus;
+  let lastCoinAt = -Infinity;
   let noise;
   let track;
   let audioBlocked = false;
@@ -56,6 +61,9 @@ window.ambience = (() => {
     level.value = settings.volume + "%";
     muteButton.disabled = !Engine;
     volumeInput.disabled = !Engine;
+    effectsInput.disabled = !Engine;
+    effectsInput.value = settings.effects;
+    effectsLevel.value = settings.effects + "%";
     muteButton.setAttribute("aria-pressed", String(settings.muted));
     const needsGesture = audioBlocked || context?.state !== "running";
     muteButton.textContent = !Engine ? "Unavailable" : settings.muted ? "Unmute" : needsGesture ? "Enable sound" : "Mute";
@@ -70,6 +78,7 @@ window.ambience = (() => {
     if (!master) return;
     const gain = settings.muted ? 0 : .67 * (settings.volume / 100) ** 1.2;
     master.gain.setTargetAtTime(gain, context.currentTime, .065);
+    effectsBus.gain.setTargetAtTime(.75 * (settings.effects / 100) ** 1.2, context.currentTime, .045);
   }
 
   function buildNoise() {
@@ -223,24 +232,58 @@ window.ambience = (() => {
   }
 
   async function unlock() {
-    if (!Engine || settings.muted || navigator.userActivation?.hasBeenActive === false) return;
-    if (context?.state === "running") return;
+    if (!Engine || navigator.userActivation?.hasBeenActive === false ||
+        (!settings.effects && (settings.muted || !settings.volume))) return false;
+    if (context?.state === "running") return true;
     try {
       if (!context || context.state === "closed") {
         context = new Engine();
         master = context.createGain();
         master.gain.value = 0;
         master.connect(context.destination);
+        effectsBus = context.createGain();
+        effectsBus.gain.value = 0;
+        effectsBus.connect(context.destination);
         noise = buildNoise();
       }
       await context.resume();
       audioBlocked = false;
       updateVolume();
       applyScene();
+      return context.state === "running";
     } catch {
       audioBlocked = true;
+      return false;
     } finally {
       updateControls();
+    }
+  }
+
+  async function reward(kind, coins = 0) {
+    if (!settings.effects || !(await unlock()) || !settings.effects) return;
+    const mix = { bus: effectsBus };
+    const at = context.currentTime + .015;
+    if (kind === "coins") {
+      if (at - lastCoinAt < .16) return;
+      lastCoinAt = at;
+      note(mix, at, .26, [[0, 1046.5]], .085, -.16);
+      note(mix, at + .054, .32, [[0, 1568]], .061, .15);
+      if (coins >= 4) note(mix, at + .12, .34, [[0, 2093]], .032, .23);
+    } else if (kind === "finish") {
+      const notes = [392, 493.88, 587.33, 783.99];
+      for (const [index, pitch] of notes.entries()) {
+        const start = at + index * .073;
+        note(mix, start, .55 + index * .06, [[0, pitch]], .098 - index * .01, (index - 1.5) * .14);
+        note(mix, start + .006, .23, [[0, pitch * 2]], .025, .08);
+      }
+      if (coins) note(mix, at + .34, .33, [[0, 1568]], .041, .22);
+    } else if (kind === "upgrade") {
+      note(mix, at, .24, [[0, 170], [.45, 113], [1, 72]], .19, 0, "triangle");
+      note(mix, at + .072, .58, [[0, 261.63]], .10, -.16);
+      note(mix, at + .13, .73, [[0, 392]], .085, .06);
+      note(mix, at + .19, .88, [[0, 523.25]], .088, .19);
+      note(mix, at + .24, .76, [[0, 659.25]], .056, .25);
+      note(mix, at + .28, .40, [[0, 1046.5]], .031, -.10);
     }
   }
 
@@ -256,6 +299,12 @@ window.ambience = (() => {
     updateControls();
     void unlock();
   });
+  effectsInput.addEventListener("input", () => {
+    settings.effects = effectsInput.valueAsNumber;
+    storeSettings();
+    updateVolume();
+    updateControls();
+  });
   muteButton.addEventListener("click", () => {
     if (settings.muted) settings.muted = false;
     else if (context?.state === "running") settings.muted = true;
@@ -269,6 +318,7 @@ window.ambience = (() => {
   updateControls();
 
   return {
+    reward,
     setScene(name) {
       scene = Object.hasOwn(profiles, name) ? name : null;
       applyScene();
