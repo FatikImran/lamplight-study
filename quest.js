@@ -53,6 +53,9 @@ window.vocabQuest = (() => {
   let scrubTimer;
   let finale = false;
   let lecture = null;
+  let garden = false;
+
+  const paceKey = (number) => garden ? "garden:" + number : lecture ? "slide:" + number : number;
 
   function readStorage() {
     try {
@@ -64,17 +67,17 @@ window.vocabQuest = (() => {
   }
 
   function restorePace(number) {
-    const value = saved.lists[lecture ? "slide:" + number : number];
+    const value = saved.lists[paceKey(number)];
     if (!value || !Number.isInteger(value.minutes) || value.minutes < 1 || value.minutes > 120 ||
         !Number.isFinite(value.elapsed) || value.elapsed < 0) {
-      return { ...defaults, minutes: lecture ? 5 : number === 26 ? 25 : 10 };
+      return { ...defaults, minutes: garden ? 60 : lecture ? 5 : number === 26 ? 25 : 10 };
     }
     return { minutes: value.minutes, elapsed: clamp(value.elapsed, 0, value.minutes * 60),
       started: Number.isFinite(value.started) && value.started <= Date.now() ? value.started : null };
   }
 
   function persist() {
-    if (list) saved.lists[lecture ? "slide:" + list : list] = { ...pace };
+    if (list) saved.lists[paceKey(list)] = { ...pace };
     try {
       localStorage.setItem(storageKey, JSON.stringify(saved));
       if (lookup(".quest-storage")) lookup(".quest-storage").hidden = true;
@@ -102,9 +105,9 @@ window.vocabQuest = (() => {
     return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
   };
 
-  function mount(next, onFinish, allComplete, slideTrack = null) {
+  function mount(next, onFinish, allComplete, slideTrack = null, gardenReview = false) {
     finishCallback = onFinish;
-    if (next === list && allComplete === finale && Boolean(slideTrack) === Boolean(lecture) &&
+    if (next === list && allComplete === finale && gardenReview === garden && Boolean(slideTrack) === Boolean(lecture) &&
         (!slideTrack || slideTrack.completed.join(",") === lecture.completed.join(","))) {
       lecture = slideTrack;
       return;
@@ -114,11 +117,13 @@ window.vocabQuest = (() => {
       pace = { ...pace, elapsed: seconds(), started: null };
     }
     if (list) persist();
-    if (celebration && (celebration.lecture ? !slideTrack?.completed.includes(celebration.list) :
-        slideTrack || (next !== celebration.list + 1 && !(allComplete && celebration.list === 26)))) {
+    if (celebration && (celebration.garden ? !gardenReview || !allComplete :
+        celebration.lecture ? !slideTrack?.completed.includes(celebration.list) :
+        gardenReview || slideTrack || (next !== celebration.list + 1 && !(allComplete && celebration.list === 26)))) {
       celebration = null;
     }
     lecture = slideTrack;
+    garden = gardenReview;
     list = next;
     finale = allComplete;
     section.hidden = !next && !allComplete;
@@ -128,7 +133,8 @@ window.vocabQuest = (() => {
       cancelAnimationFrame(frame);
       frame = 0;
       section.innerHTML = allComplete ? '<div class="quest-finale"><p class="eyebrow">' +
-        (lecture ? 'HCI QUEST COMPLETE</p><h2>The Lecture Hall is lit</h2><p class="muted">All 24 slides reviewed.' :
+        (garden ? 'QUEST 3 COMPLETE</p><h2>The Lantern Garden is in full bloom</h2><p class="muted">Missed-word review complete.' :
+          lecture ? 'HCI QUEST COMPLETE</p><h2>The Lecture Hall is lit</h2><p class="muted">All 24 slides reviewed.' :
           'VOCABULARY EXPEDITION COMPLETE</p><h2>The Grand Archive is open</h2><p class="muted">All 25 lists and the final 250-word review are recorded on your trail.') +
         '</p></div><div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="Restored location"></canvas></div>' : "";
       if (allComplete) {
@@ -140,14 +146,17 @@ window.vocabQuest = (() => {
       return;
     }
     pace = restorePace(next);
-    const chapter = lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
+    const chapter = garden ? { title: "The Lantern Garden", project: "The Lantern Garden", zone: "Lantern Garden" } :
+      lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
     const words = next === 26 ? "250 words · Final list" : "50 words";
     const routeStatus = next === 26 ? "Final area" :
       "Project " + (chapter.stage + 1) + " of 5" +
       (chapter.stage ? " · " + chapter.stage + (chapter.stage === 1 ? " project finished here" : " projects finished here") : "");
     const nextArea = chapters[chapter.area + 1];
-    const progressLabel = lecture ? "HCI · SLIDE " + next + " OF 24" : "VOCABULARY · LIST " + next + " OF 26 · " + chapter.zone.toUpperCase();
-    const detail = lecture ? lecture.completed.length + " of 24 slides complete" : words + " · " + routeStatus;
+    const progressLabel = garden ? "QUEST 3 · MISSED VOCABULARY" :
+      lecture ? "HCI · SLIDE " + next + " OF 24" : "VOCABULARY · LIST " + next + " OF 26 · " + chapter.zone.toUpperCase();
+    const detail = garden ? "One review list · about 500 words" :
+      lecture ? lecture.completed.length + " of 24 slides complete" : words + " · " + routeStatus;
     const picker = lecture ? '<label>Study <select id="hci-slide" aria-label="Choose HCI slide">' +
       Array.from({ length: 24 }, (_, index) => {
         const number = index + 1;
@@ -160,13 +169,14 @@ window.vocabQuest = (() => {
       '</p></div><div class="quest-config">' + picker + '<label>Plan <input class="quest-minutes" type="number" min="1" max="120" step="1" required aria-label="Planned minutes for this step"> min</label>' +
       '<button class="outline quest-motion" type="button"></button></div></header>' +
       '<div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="' + chapter.title + ' game scene"></canvas><div class="quest-hud"></div><div class="quest-banner" role="status" hidden></div></div>' +
-      (lecture ? '' : '<div class="quest-route"><ol aria-label="Projects in ' + chapter.zone + '">' + projects[chapter.area].map((project, index) =>
+      (lecture || garden ? '' : '<div class="quest-route"><ol aria-label="Projects in ' + chapter.zone + '">' + projects[chapter.area].map((project, index) =>
         '<li' + (index === chapter.stage ? ' aria-current="step"' : '') + '><span aria-hidden="true">' +
         (index < chapter.stage ? '✓' : index === chapter.stage ? '◆' : '◇') + '</span> ' + project + '</li>').join("") + '</ol>' +
       (nextArea ? '<small>Next area · ' + nextArea.zone + ' · List ' + ((chapter.area + 1) * 5 + 1) + '</small>' : '') + '</div>') +
       '<div class="quest-controls"><div class="quest-buttons"><button class="outline quest-play" type="button">Start</button><button class="outline quest-reset" type="button">Reset pace</button></div>' +
       '<div class="quest-scrub"><label for="quest-seek">Adjust pace <span class="quest-clock"></span></label>' +
-      '<input type="range" min="0" max="1000" value="0" id="quest-seek"></div><button class="gold quest-finish" type="button">Finish ' + (lecture ? 'slide ' : 'list ') + next + '</button>' +
+      '<input type="range" min="0" max="1000" value="0" id="quest-seek"></div><button class="gold quest-finish" type="button">Finish ' +
+      (garden ? 'review' : (lecture ? 'slide ' : 'list ') + next) + '</button>' +
       '<small class="quest-storage" hidden>Your browser could not save the pace settings.</small></div>';
     canvas = lookup("canvas");
     ctx = canvas.getContext("2d");
@@ -188,7 +198,8 @@ window.vocabQuest = (() => {
     if (finale) {
       const fireworks = celebration && now - celebration.started < 1200 ? (now - celebration.started) / 1200 : null;
       if (fireworks === null) celebration = null;
-      if (lecture) drawLecture(null, 1, now, fireworks);
+      if (garden) drawGarden(1, now, fireworks, true);
+      else if (lecture) drawLecture(null, 1, now, fireworks);
       else draw(chapterFor(26), 1, now, fireworks);
       return;
     }
@@ -198,6 +209,7 @@ window.vocabQuest = (() => {
       pace.elapsed = pace.minutes * 60;
       pace.started = null;
       persist();
+      if (lecture || garden) void window.ambience.reward("slide-timer");
     }
     const active = pace.started !== null;
     const chapter = lecture ? { zone: "Lecture Hall" } : chapterFor(list);
@@ -222,7 +234,9 @@ window.vocabQuest = (() => {
     const banner = lookup(".quest-banner");
     banner.hidden = !celebrating;
     lookup(".quest-finish").disabled = Boolean(celebrating);
-    if (lecture) {
+    if (garden) {
+      drawGarden(fraction, now, null, false);
+    } else if (lecture) {
       if (celebrating) banner.textContent = "Slide " + celebration.list + " complete!";
       drawLecture(celebrating ? celebration.list : list, fraction, now, celebrating ? (now - celebration.started) / 1200 : null);
     } else if (celebrating) {
@@ -266,7 +280,7 @@ window.vocabQuest = (() => {
       const finished = list;
       const previous = { ...pace };
       pace = { ...pace, elapsed: seconds(), started: null };
-      celebration = motion() ? { list: finished, lecture: Boolean(lecture), started: performance.now() } : null;
+      celebration = motion() ? { list: finished, lecture: Boolean(lecture), garden, started: performance.now() } : null;
       if (!finishCallback(finished)) {
         pace = previous;
         celebration = null;
@@ -721,6 +735,58 @@ window.vocabQuest = (() => {
         particles(focusX, focusY, chapter, time, fireworks);
       }
     }
+  }
+
+  function drawGarden(fraction, now, fireworks, finished) {
+    const chapter = {
+      ...chapters[1], sky: "#575179", ridge: "#6e6388", far: "#4b526e",
+      ground: "#3b6058", plot: "#293f4e", light: "#ffe3a1"
+    };
+    const time = motion() ? now / 1000 : 0;
+    landscape(chapter, time);
+    const palette = ["#f3a4bb", "#ffd28c", "#bcb6fa", "#8fe5c4", "#f7b886", "#b7d5ff"];
+    const step = fraction * checkpoints;
+    for (let index = 0; index < checkpoints; index += 1) {
+      const [x, y] = trailPoint(index + .25, "tree");
+      const bloom = clamp(step - index, 0, 1);
+      const sway = motion() ? Math.sin(time * 2.3 + index) : 0;
+      const petal = palette[index % palette.length];
+      rect(x - 7, y + 1, 15, 4, "#202e3b");
+      rect(x - 5, y, 11, 3, "#5b4556");
+      for (let stem = -1; stem <= 1; stem += 1) {
+        const px = x + stem * 4;
+        const tall = 2 + Math.round(bloom * (stem ? 6 : 10));
+        rect(px, y - tall, 1, tall, bloom ? "#83c19a" : "#77928a");
+        if (bloom >= .42 + Math.abs(stem) * .18) {
+          const top = y - tall + Math.round(sway);
+          rect(px - 2, top, 5, 2, petal);
+          rect(px - 1, top - 1, 3, 4, petal);
+          rect(px, top, 1, 1, "#fff3bd");
+        }
+      }
+      if (index % 6 === 5) {
+        rect(x + 9, y - 14, 1, 15, "#261d33");
+        if (bloom === 1) {
+          rect(x + 5, y - 19, 10, 10, "#ffcb782d");
+          rect(x + 8, y - 16, 4, 5, "#ffda88");
+        } else {
+          rect(x + 8, y - 16, 4, 5, "#494559");
+        }
+      }
+    }
+    const [x, y] = avatarPoint(step, "tree");
+    const row = Math.min(3, Math.floor(step / 9));
+    ctx.canvas.style.setProperty("--camera-x", (finished ? 50 : x / width * 100).toFixed(2) + "%");
+    sprite(x, y, chapter, time, motion() && pace.started !== null, row % 2 ? -1 : 1);
+    const fireflies = 8 + Math.floor(fraction * 32);
+    for (let index = 0; index < fireflies; index += 1) {
+      const flutter = (Math.sin(time * 2.4 + index * 1.9) + 1) / 2;
+      const fx = (29 + index * 59) % width + Math.sin(time * .7 + index) * 12;
+      const fy = 56 + (index * 13) % 108 + Math.cos(time + index) * 5;
+      rect(fx - 1, fy - 1, 4, 4, "rgba(255,216,137," + flutter * .28 + ")");
+      rect(fx, fy, 2, 2, "rgba(255,224,158," + (.3 + flutter * .65) + ")");
+    }
+    if (fireworks !== null) particles(210, 102, chapter, time, fireworks);
   }
 
   function showStudyScene(task, previous = task?.progress) {

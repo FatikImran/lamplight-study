@@ -26,9 +26,11 @@ Use the same browser profile and keep the app at the same file path to reopen yo
 - Use **Adjust progress manually** and **Save checkpoint** to enter a cumulative total or record where to pick up. **One more step** suggests a short action based on the checkpoint or task. **Mark complete** restores the task’s location.
 - The tram opens when all tasks marked as tram milestones are complete.
 
-The initial route tracks 25 vocabulary lists and a final 250-word list, 24 HCI lecture slides, missed vocabulary, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock. Missed vocabulary starts as a single milestone until you know the review count.
+The initial route tracks 25 vocabulary lists and a final 250-word list, 24 HCI lecture slides, the single missed-vocabulary review list of about 500 words, the 84-page GRE guide, 85 error-log entries, a diagnostic mock, the 630-page Princeton book including its tests, and a final mock.
 
-In the HCI quest, press **Escape** and choose any unfinished slide. The adjustable timer warms that slide’s Lecture Hall window as you study. **Finish slide** lights the window permanently and records the slide, even if you study out of order. Each slide remembers its own pace and planned minutes.
+Quest 3 has a 60-minute default that you can adjust in the Escape menu. The Lantern Garden flowers and fills with fireflies as the timer moves. Drag the pace to match your work, and click **Finish review** when you've actually reviewed the list.
+
+In the HCI quest, press **Escape** and choose any unfinished slide. The adjustable timer warms that slide’s Lecture Hall window as you study. A soft chime uses the **Effects** volume when the timer runs out, including with the menu closed. **Finish slide** lights the window permanently and records the slide, even if you study out of order. Each slide remembers its own pace and planned minutes.
 
 ![Building the list 12 stone arch with the completed timber footbridge upstream](docs/bridge-quest.png)
 

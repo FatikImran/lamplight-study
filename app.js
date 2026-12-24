@@ -8,7 +8,7 @@ const exams = [
 const goals = [
   ["Revise all GRE vocabulary", "Revise the 25 lists of 50 words, then the final list of 250. Flag every missed word for the second pass. Count the final list as unit 26.", "gre", "Hard", 26, "lists", "The Hilltop Archive", true],
   ["Study for the HCI exam", "Review all 24 lecture slides. After each slide, recall its main idea in your own words and mark it complete.", "hci", "Hard", 24, "slides", "The Lecture Hall"],
-  ["Revisit missed vocabulary", "Review the words flagged in the first pass and test recall again. Set the total to the number of flagged words or batches once you know it.", "gre", "Standard", 1, "review pass", "The Lantern Garden", false, ["1"]],
+  ["Revisit missed vocabulary", "Review your single list of roughly 500 missed GRE words. Mark the review complete after you finish the list.", "gre", "Standard", 1, "review pass", "The Lantern Garden", false, ["1"]],
   ["Review the GRE guide", "Revise all 84 pages of your general GRE guide. Note any strategies you want to practice.", "gre", "Standard", 84, "pages", "The Map Room"],
   ["Review the GRE error log", "Revisit all 85 entries and try to explain the correction before reading your notes.", "gre", "Hard", 85, "entries", "The Bridge Workshop"],
   ["Take a GRE diagnostic mock", "Finish your diagnostic mock and record what you want to address next.", "gre", "Hard", 1, "mock", "The Tram Power Station", true],
@@ -199,16 +199,18 @@ function renderPlay() {
   window.ambience.setScene(view === "city" ? "city" : window.vocabQuest.soundscape(task));
   const vocabulary = listsAreOriginal(task);
   const lecture = isHciSlides(task);
-  const timed = vocabulary || lecture;
+  const garden = isGardenReview(task);
+  const timed = vocabulary || lecture || garden;
   const slides = lecture ? completedSlides(task) : [];
   const slide = lecture && !done(task) ? nextSlide(slides) : null;
-  window.vocabQuest.mount(vocabulary && !done(task) ? task.progress + 1 : slide, (number) => {
+  window.vocabQuest.mount((vocabulary || garden) && !done(task) ? task.progress + 1 : slide, (number) => {
     const current = taskFor(questId);
     if (isHciSlides(current) && !done(current) && !completedSlides(current).includes(number)) {
       return recordProgress(current, current.progress + 1, current.note, true, number);
     }
-    return listsAreOriginal(current) && !done(current) && recordProgress(current, current.progress + 1, current.note, true);
-  }, timed && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null);
+    return (listsAreOriginal(current) || isGardenReview(current)) && !done(current) &&
+      recordProgress(current, current.progress + 1, current.note, true);
+  }, timed && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null, garden);
 
   const dialog = $("#session-dialog");
   const mounted = dialog.classList.contains("game-session");
@@ -238,6 +240,10 @@ function renderPlay() {
 
 function isHciSlides(task) {
   return task?.id === "2" && task.unit === "slides" && task.total === 24;
+}
+
+function isGardenReview(task) {
+  return task?.id === "3" && task.total === 1;
 }
 
 function completedSlides(task) {

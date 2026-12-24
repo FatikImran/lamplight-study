@@ -263,7 +263,10 @@ window.ambience = (() => {
     if (!settings.effects || !(await unlock()) || !settings.effects) return;
     const mix = { bus: effectsBus };
     const at = context.currentTime + .015;
-    if (kind === "coins") {
+    if (kind === "slide-timer") {
+      note(mix, at, .68, [[0, 587.33]], .075, -.10);
+      note(mix, at + .18, .85, [[0, 783.99]], .060, .10);
+    } else if (kind === "coins") {
       if (at - lastCoinAt < .16) return;
       lastCoinAt = at;
       note(mix, at, .26, [[0, 1046.5]], .085, -.16);
