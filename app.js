@@ -8,8 +8,8 @@ const exams = [
 const goals = [
   ["Revise all GRE vocabulary", "Revise the 25 lists of 50 words, then the final list of 250. Flag every missed word for the second pass. Count the final list as unit 26.", "gre", "Hard", 26, "lists", "The Hilltop Archive", true],
   ["Study for the HCI exam", "Review all 24 lecture slides. After each slide, recall its main idea in your own words and mark it complete.", "hci", "Hard", 24, "slides", "The Lecture Hall"],
-  ["Revisit missed vocabulary", "Review your single list of roughly 500 missed GRE words. Mark the review complete after you finish the list.", "gre", "Standard", 1, "review pass", "The Lantern Garden", false, ["1"]],
-  ["Review the GRE guide", "Revise all 84 pages of your general GRE guide. Note any strategies you want to practice.", "gre", "Standard", 84, "pages", "The Map Room"],
+  ["Revisit missed vocabulary", "Recall each missed word, then flip its flashcard to check the meaning and example. Missed cards come back for another try.", "gre", "Standard", 1, "review pass", "Crown Station", false, ["1"]],
+  ["Review the GRE guide", "Revise all 84 pages of your general GRE guide. Note any strategies you want to practice.", "gre", "Standard", 84, "pages", "The Map Room Gardens"],
   ["Review the GRE error log", "Revisit all 85 entries and try to explain the correction before reading your notes.", "gre", "Hard", 85, "entries", "The Bridge Workshop"],
   ["Take a GRE diagnostic mock", "Finish your diagnostic mock and record what you want to address next.", "gre", "Hard", 1, "mock", "The Tram Power Station", true],
   ["Complete Princeton 1014 Questions", "Work through all 630 pages, including the tests in the book. Count only pages you have worked through.", "gre", "Hard", 630, "pages", "The Mountain Observatory", false, ["6"]],
@@ -59,13 +59,25 @@ function load() {
       throw new Error("Invalid saved campaign");
     }
     const legacyHci = saved.tasks.find((task) => task.id === "2" && task.total === 1 && task.unit === "milestone");
-    const tasks = legacyHci ? saved.tasks.map((task) => task === legacyHci
+    const hciTasks = legacyHci ? saved.tasks.map((task) => task === legacyHci
       ? { ...task, total: 24, unit: "slides", progress: task.progress * 24,
           detail: task.detail === "Work through your HCI syllabus and test recall on the topics you plan to cover. Adjust the total units if you want to track topics separately."
             ? goals[1][1] : task.detail }
       : task) : saved.tasks;
+    const tasks = hciTasks.map((task) => {
+      if (task.id === "3") {
+        const reward = ["The Lantern Garden", "The Crown of Recall"].includes(task.reward) ? goals[2][6] : task.reward;
+        const detail = [
+          "Review your single list of roughly 500 missed GRE words. Mark the review complete after you finish the list.",
+          "Review the words flagged in the first pass and test recall again. Set the total to the number of flagged words or batches once you know it."
+        ].includes(task.detail) ? goals[2][1] : task.detail;
+        if (reward !== task.reward || detail !== task.detail) return { ...task, reward, detail };
+      }
+      if (task.id === "4" && task.reward === "The Map Room") return { ...task, reward: goals[3][6] };
+      return task;
+    });
     const city = window.cityLife.restore(saved.city, tasks, Date.now());
-    if (city === saved.city && !legacyHci) return saved;
+    if (city === saved.city && tasks.every((task, index) => task === saved.tasks[index])) return saved;
     const migrated = { ...saved, tasks, city };
     try {
       localStorage.setItem(storageKey, JSON.stringify(migrated));
@@ -199,18 +211,22 @@ function renderPlay() {
   window.ambience.setScene(view === "city" ? "city" : window.vocabQuest.soundscape(task));
   const vocabulary = listsAreOriginal(task);
   const lecture = isHciSlides(task);
-  const garden = isGardenReview(task);
-  const timed = vocabulary || lecture || garden;
+  const recall = isRecallReview(task);
+  const timed = vocabulary || lecture || recall;
   const slides = lecture ? completedSlides(task) : [];
   const slide = lecture && !done(task) ? nextSlide(slides) : null;
-  window.vocabQuest.mount((vocabulary || garden) && !done(task) ? task.progress + 1 : slide, (number) => {
+  window.vocabQuest.mount(recall ? 1 : vocabulary && !done(task) ? task.progress + 1 : slide, (number) => {
     const current = taskFor(questId);
     if (isHciSlides(current) && !done(current) && !completedSlides(current).includes(number)) {
       return recordProgress(current, current.progress + 1, current.note, true, number);
     }
-    return (listsAreOriginal(current) || isGardenReview(current)) && !done(current) &&
+    if (isRecallReview(current)) {
+      return window.flashcards.allMastered() && (done(current) ||
+        recordProgress(current, current.progress + 1, current.note));
+    }
+    return listsAreOriginal(current) && !done(current) &&
       recordProgress(current, current.progress + 1, current.note, true);
-  }, timed && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null, garden);
+  }, (vocabulary || lecture) && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null, recall);
 
   const dialog = $("#session-dialog");
   const mounted = dialog.classList.contains("game-session");
@@ -242,7 +258,7 @@ function isHciSlides(task) {
   return task?.id === "2" && task.unit === "slides" && task.total === 24;
 }
 
-function isGardenReview(task) {
+function isRecallReview(task) {
   return task?.id === "3" && task.total === 1;
 }
 
@@ -289,9 +305,21 @@ function setMenu(open) {
   }
 }
 
+document.addEventListener("train-look-released", () => { if (view === "play") setMenu(true); });
+
+document.addEventListener("recall-word-mastered", () => {
+  if (view === "play" && isRecallReview(taskFor(questId))) {
+    save({ ...state, city: { ...state.city, lastProgress: Date.now() } });
+  }
+});
+
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || event.repeat || $("dialog:modal")) return;
   event.preventDefault();
+  if (document.pointerLockElement) {
+    document.exitPointerLock();
+    return;
+  }
   setMenu(!menuOpen);
 });
 
@@ -510,7 +538,7 @@ function checkpointLabel(task, target) {
 }
 
 function quickButton(task, compact = false) {
-  if (done(task)) return "";
+  if (done(task) || isRecallReview(task)) return "";
   const unit = task.unit;
   const singular = { lists: "list", pages: "page", entries: "entry", topics: "topic", words: "word", questions: "question", slides: "slide" };
   const label = Object.hasOwn(singular, unit) ? singular[unit] : "unit";

@@ -53,9 +53,9 @@ window.vocabQuest = (() => {
   let scrubTimer;
   let finale = false;
   let lecture = null;
-  let garden = false;
+  let recall = false;
 
-  const paceKey = (number) => garden ? "garden:" + number : lecture ? "slide:" + number : number;
+  const paceKey = (number) => lecture ? "slide:" + number : number;
 
   function readStorage() {
     try {
@@ -70,14 +70,14 @@ window.vocabQuest = (() => {
     const value = saved.lists[paceKey(number)];
     if (!value || !Number.isInteger(value.minutes) || value.minutes < 1 || value.minutes > 120 ||
         !Number.isFinite(value.elapsed) || value.elapsed < 0) {
-      return { ...defaults, minutes: garden ? 60 : lecture ? 5 : number === 26 ? 25 : 10 };
+      return { ...defaults, minutes: lecture ? 5 : number === 26 ? 25 : 10 };
     }
     return { minutes: value.minutes, elapsed: clamp(value.elapsed, 0, value.minutes * 60),
       started: Number.isFinite(value.started) && value.started <= Date.now() ? value.started : null };
   }
 
   function persist() {
-    if (list) saved.lists[paceKey(list)] = { ...pace };
+    if (list && !recall) saved.lists[paceKey(list)] = { ...pace };
     try {
       localStorage.setItem(storageKey, JSON.stringify(saved));
       if (lookup(".quest-storage")) lookup(".quest-storage").hidden = true;
@@ -105,9 +105,9 @@ window.vocabQuest = (() => {
     return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
   };
 
-  function mount(next, onFinish, allComplete, slideTrack = null, gardenReview = false) {
+  function mount(next, onFinish, allComplete, slideTrack = null, recallReview = false) {
     finishCallback = onFinish;
-    if (next === list && allComplete === finale && gardenReview === garden && Boolean(slideTrack) === Boolean(lecture) &&
+    if (next === list && allComplete === finale && recallReview === recall && Boolean(slideTrack) === Boolean(lecture) &&
         (!slideTrack || slideTrack.completed.join(",") === lecture.completed.join(","))) {
       lecture = slideTrack;
       return;
@@ -117,13 +117,12 @@ window.vocabQuest = (() => {
       pace = { ...pace, elapsed: seconds(), started: null };
     }
     if (list) persist();
-    if (celebration && (celebration.garden ? !gardenReview || !allComplete :
-        celebration.lecture ? !slideTrack?.completed.includes(celebration.list) :
-        gardenReview || slideTrack || (next !== celebration.list + 1 && !(allComplete && celebration.list === 26)))) {
+    if (celebration && (celebration.lecture ? !slideTrack?.completed.includes(celebration.list) :
+        recallReview || slideTrack || (next !== celebration.list + 1 && !(allComplete && celebration.list === 26)))) {
       celebration = null;
     }
     lecture = slideTrack;
-    garden = gardenReview;
+    recall = recallReview;
     list = next;
     finale = allComplete;
     section.hidden = !next && !allComplete;
@@ -133,30 +132,33 @@ window.vocabQuest = (() => {
       cancelAnimationFrame(frame);
       frame = 0;
       section.innerHTML = allComplete ? '<div class="quest-finale"><p class="eyebrow">' +
-        (garden ? 'QUEST 3 COMPLETE</p><h2>The Lantern Garden is in full bloom</h2><p class="muted">Missed-word review complete.' :
+        (recall ? 'QUEST 3 COMPLETE</p><h2>Arrived at Crown Station</h2><p class="muted">Missed-word review complete.' :
           lecture ? 'HCI QUEST COMPLETE</p><h2>The Lecture Hall is lit</h2><p class="muted">All 24 slides reviewed.' :
           'VOCABULARY EXPEDITION COMPLETE</p><h2>The Grand Archive is open</h2><p class="muted">All 25 lists and the final 250-word review are recorded on your trail.') +
         '</p></div><div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="Restored location"></canvas></div>' : "";
       if (allComplete) {
         canvas = lookup("canvas");
-        ctx = canvas.getContext("2d");
+        canvas.classList.toggle("train-canvas", recall);
+        ctx = recall ? { canvas } : canvas.getContext("2d");
+        if (recall) window.trainScene.attach(canvas, () => repaint(performance.now()));
         repaint(performance.now());
         requestFrame();
       }
       return;
     }
+    if (recall) {
+      mountRecall();
+      return;
+    }
     pace = restorePace(next);
-    const chapter = garden ? { title: "The Lantern Garden", project: "The Lantern Garden", zone: "Lantern Garden" } :
-      lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
+    const chapter = lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
     const words = next === 26 ? "250 words · Final list" : "50 words";
     const routeStatus = next === 26 ? "Final area" :
       "Project " + (chapter.stage + 1) + " of 5" +
       (chapter.stage ? " · " + chapter.stage + (chapter.stage === 1 ? " project finished here" : " projects finished here") : "");
     const nextArea = chapters[chapter.area + 1];
-    const progressLabel = garden ? "QUEST 3 · MISSED VOCABULARY" :
-      lecture ? "HCI · SLIDE " + next + " OF 24" : "VOCABULARY · LIST " + next + " OF 26 · " + chapter.zone.toUpperCase();
-    const detail = garden ? "One review list · about 500 words" :
-      lecture ? lecture.completed.length + " of 24 slides complete" : words + " · " + routeStatus;
+    const progressLabel = lecture ? "HCI · SLIDE " + next + " OF 24" : "VOCABULARY · LIST " + next + " OF 26 · " + chapter.zone.toUpperCase();
+    const detail = lecture ? lecture.completed.length + " of 24 slides complete" : words + " · " + routeStatus;
     const picker = lecture ? '<label>Study <select id="hci-slide" aria-label="Choose HCI slide">' +
       Array.from({ length: 24 }, (_, index) => {
         const number = index + 1;
@@ -169,14 +171,14 @@ window.vocabQuest = (() => {
       '</p></div><div class="quest-config">' + picker + '<label>Plan <input class="quest-minutes" type="number" min="1" max="120" step="1" required aria-label="Planned minutes for this step"> min</label>' +
       '<button class="outline quest-motion" type="button"></button></div></header>' +
       '<div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="' + chapter.title + ' game scene"></canvas><div class="quest-hud"></div><div class="quest-banner" role="status" hidden></div></div>' +
-      (lecture || garden ? '' : '<div class="quest-route"><ol aria-label="Projects in ' + chapter.zone + '">' + projects[chapter.area].map((project, index) =>
+      (lecture ? '' : '<div class="quest-route"><ol aria-label="Projects in ' + chapter.zone + '">' + projects[chapter.area].map((project, index) =>
         '<li' + (index === chapter.stage ? ' aria-current="step"' : '') + '><span aria-hidden="true">' +
         (index < chapter.stage ? '✓' : index === chapter.stage ? '◆' : '◇') + '</span> ' + project + '</li>').join("") + '</ol>' +
       (nextArea ? '<small>Next area · ' + nextArea.zone + ' · List ' + ((chapter.area + 1) * 5 + 1) + '</small>' : '') + '</div>') +
       '<div class="quest-controls"><div class="quest-buttons"><button class="outline quest-play" type="button">Start</button><button class="outline quest-reset" type="button">Reset pace</button></div>' +
       '<div class="quest-scrub"><label for="quest-seek">Adjust pace <span class="quest-clock"></span></label>' +
       '<input type="range" min="0" max="1000" value="0" id="quest-seek"></div><button class="gold quest-finish" type="button">Finish ' +
-      (garden ? 'review' : (lecture ? 'slide ' : 'list ') + next) + '</button>' +
+      (lecture ? 'slide ' : 'list ') + next + '</button>' +
       '<small class="quest-storage" hidden>Your browser could not save the pace settings.</small></div>';
     canvas = lookup("canvas");
     ctx = canvas.getContext("2d");
@@ -184,6 +186,24 @@ window.vocabQuest = (() => {
     refreshMotionButton();
     repaint(performance.now());
     requestFrame();
+  }
+
+  function mountRecall() {
+    section.innerHTML = '<header class="quest-header"><div><p class="eyebrow">QUEST 3 · MISSED VOCABULARY</p>' +
+      '<h2>The Crown Express</h2></div><div class="quest-config"><button class="outline train-center" type="button">Center view</button>' +
+      '<button class="outline quest-motion" type="button"></button></div></header>' +
+      '<div class="quest-screen"><canvas class="train-canvas" aria-label="First-person Crown Express carriage"></canvas></div>' +
+      '<section class="recall-cards" aria-label="Missed vocabulary flashcards"></section>';
+    canvas = lookup("canvas");
+    ctx = { canvas };
+    const refresh = () => {
+      repaint(performance.now());
+      requestFrame();
+    };
+    window.trainScene.attach(canvas, refresh);
+    window.flashcards.mount(lookup(".recall-cards"), () => finishCallback(list), refresh);
+    refreshMotionButton();
+    refresh();
   }
 
   function refreshMotionButton() {
@@ -198,9 +218,14 @@ window.vocabQuest = (() => {
     if (finale) {
       const fireworks = celebration && now - celebration.started < 1200 ? (now - celebration.started) / 1200 : null;
       if (fireworks === null) celebration = null;
-      if (garden) drawGarden(1, now, fireworks, true);
+      if (recall) window.trainScene.draw(ctx, 1, now, motion(), true);
       else if (lecture) drawLecture(null, 1, now, fireworks);
       else draw(chapterFor(26), 1, now, fireworks);
+      return;
+    }
+    if (recall) {
+      const { fraction } = window.flashcards.journey(now, motion());
+      window.trainScene.draw(ctx, fraction, now, motion(), window.flashcards.finished());
       return;
     }
     const elapsed = seconds();
@@ -209,7 +234,7 @@ window.vocabQuest = (() => {
       pace.elapsed = pace.minutes * 60;
       pace.started = null;
       persist();
-      if (lecture || garden) void window.ambience.reward("slide-timer");
+      if (lecture) void window.ambience.reward("slide-timer");
     }
     const active = pace.started !== null;
     const chapter = lecture ? { zone: "Lecture Hall" } : chapterFor(list);
@@ -234,9 +259,7 @@ window.vocabQuest = (() => {
     const banner = lookup(".quest-banner");
     banner.hidden = !celebrating;
     lookup(".quest-finish").disabled = Boolean(celebrating);
-    if (garden) {
-      drawGarden(fraction, now, null, false);
-    } else if (lecture) {
+    if (lecture) {
       if (celebrating) banner.textContent = "Slide " + celebration.list + " complete!";
       drawLecture(celebrating ? celebration.list : list, fraction, now, celebrating ? (now - celebration.started) / 1200 : null);
     } else if (celebrating) {
@@ -253,19 +276,29 @@ window.vocabQuest = (() => {
     frame = requestAnimationFrame(tick);
   }
 
+  window.addEventListener("resize", () => {
+    if (recall && !section.hidden) repaint(performance.now());
+  });
+
   function tick(now) {
     frame = 0;
     if (!ctx || !visible || section.hidden || document.hidden) return;
-    if (now - lastPaint >= (motion() ? 28 : 200)) {
+    const animate = motion();
+    const travelling = recall && !finale && animate && window.flashcards.journey(now, animate).fraction < 1;
+    if ((recall && !travelling) || now - lastPaint >= (animate ? 28 : 200)) {
       repaint(now);
       lastPaint = now;
     }
-    if (motion() || pace.started !== null || celebration) requestFrame();
+    if (recall ? travelling : animate || pace.started !== null || celebration) requestFrame();
   }
 
   section.addEventListener("click", (event) => {
     const button = event.target.closest("button");
     if (!button || !list) return;
+    if (button.matches(".train-center")) {
+      window.trainScene.center();
+      repaint(performance.now());
+    }
     if (button.matches(".quest-play")) setProgress(seconds(), pace.started === null);
     if (button.matches(".quest-reset")) setProgress(0, false);
     if (button.matches(".quest-motion")) {
@@ -280,7 +313,7 @@ window.vocabQuest = (() => {
       const finished = list;
       const previous = { ...pace };
       pace = { ...pace, elapsed: seconds(), started: null };
-      celebration = motion() ? { list: finished, lecture: Boolean(lecture), garden, started: performance.now() } : null;
+      celebration = motion() ? { list: finished, lecture: Boolean(lecture), started: performance.now() } : null;
       if (!finishCallback(finished)) {
         pace = previous;
         celebration = null;
@@ -308,6 +341,14 @@ window.vocabQuest = (() => {
     const running = pace.started !== null;
     pace.minutes = event.target.valueAsNumber;
     setProgress(previous * pace.minutes * 60, running);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (!recall || section.hidden || !["ArrowLeft", "ArrowRight"].includes(event.key) ||
+        event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.("input,select,textarea,button,dialog,[contenteditable]")) return;
+    event.preventDefault();
+    window.trainScene.turn(event.key === "ArrowRight" ? .12 : -.12);
+    repaint(performance.now());
   });
 
   section.addEventListener("input", (event) => {
@@ -627,8 +668,8 @@ window.vocabQuest = (() => {
 
   const studyScenes = {
     2: { base: 4, mode: "lecture", name: "Light the lecture hall" },
-    3: { base: 1, mode: "replant", name: "Replant the lantern garden" },
-    4: { base: 2, mode: "chart", name: "Chart the mountain pass" },
+    3: { base: 5, mode: "cart", name: "Ride the Crown Express" },
+    4: { base: 1, mode: "replant", name: "Grow the Map Room Gardens" },
     5: { base: 0, mode: "repair", name: "Repair the bridge workshop" },
     6: { base: 4, mode: "power", name: "Start the tram generators" },
     7: { base: 5, mode: "observatory", name: "Assemble the observatory" },
@@ -737,7 +778,73 @@ window.vocabQuest = (() => {
     }
   }
 
-  function drawGarden(fraction, now, fireworks, finished) {
+  const crownStars = [[150, 77], [182, 96], [210, 58], [238, 96], [270, 77],
+    [254, 119], [232, 122], [210, 124], [188, 122], [166, 119]];
+
+  function drawRecall(fraction, now, fireworks, finished) {
+    const time = motion() ? now / 1000 : 0;
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#090d25");
+    sky.addColorStop(.61, "#1d2046");
+    sky.addColorStop(1, "#482955");
+    rect(0, 0, width, height, sky);
+    const aura = ctx.createRadialGradient(210, 96, 4, 210, 96, 115);
+    aura.addColorStop(0, finished ? "#7c58b36d" : "#7261bd42");
+    aura.addColorStop(1, "#51447f00");
+    rect(65, 16, 290, 155, aura);
+    for (let index = 0; index < 110; index += 1) {
+      const x = (11 + index * 97) % width;
+      const y = (9 + index * 43) % 164;
+      const pulse = .2 + .48 * (1 + Math.sin(time * .9 + index)) / 2;
+      rect(x, y, index % 9 ? 1 : 2, 1, "rgba(202,207,255," + pulse + ")");
+    }
+    polygon([[0, 159], [60, 144], [107, 156], [154, 149], [210, 165],
+      [255, 151], [309, 156], [366, 144], [420, 157], [420, 178], [0, 178]], "#10162d");
+    if (finished) polygon(crownStars, "#aa70bc45");
+
+    function line(x1, y1, x2, y2, color, weight = 1) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = weight;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    function star(x, y, size, color) {
+      rect(x - size, y, size * 2 + 1, 1, color);
+      rect(x, y - size, 1, size * 2 + 1, color);
+    }
+
+    const progress = fraction * crownStars.length;
+    for (const [index, [x, y]] of crownStars.entries()) {
+      const next = crownStars[(index + 1) % crownStars.length];
+      line(x, y, ...next, "#8e80b529");
+      const charge = clamp(progress - index, 0, 1);
+      if (charge) {
+        line(x, y, x + (next[0] - x) * charge, y + (next[1] - y) * charge, "#c49ce7");
+      }
+      rect(x, y, 1, 1, "#a3a2d5");
+      if (charge >= 1) {
+        rect(x - 3, y - 3, 7, 7, "#ffcb9044");
+        star(x, y, index === 2 ? 4 : 2, "#ffe3a0");
+        rect(x, y, 1, 1, "#fffbea");
+      } else {
+        const angle = time * (.37 + index * .016) + index * 2.4;
+        const distance = 25 * (1 - charge) + 1;
+        const fx = x + Math.cos(angle) * distance;
+        const fy = y + Math.sin(angle) * distance * .56;
+        line(fx, fy, fx - Math.sin(angle) * 6, fy + Math.cos(angle) * 4, "#a6a5f05b");
+        star(fx, fy, 1 + Math.floor(charge * 2), "#c0c7ff");
+      }
+    }
+    if (finished) {
+      star(210, 107, 6, "#fff1bd");
+      if (fireworks !== null) particles(210, 98, chapters[5], time, fireworks);
+    }
+    ctx.canvas.style.setProperty("--camera-x", "50%");
+  }
+
+  function drawGarden(fraction, now, fireworks, finished, tending) {
     const chapter = {
       ...chapters[1], sky: "#575179", ridge: "#6e6388", far: "#4b526e",
       ground: "#3b6058", plot: "#293f4e", light: "#ffe3a1"
@@ -777,7 +884,7 @@ window.vocabQuest = (() => {
     const [x, y] = avatarPoint(step, "tree");
     const row = Math.min(3, Math.floor(step / 9));
     ctx.canvas.style.setProperty("--camera-x", (finished ? 50 : x / width * 100).toFixed(2) + "%");
-    sprite(x, y, chapter, time, motion() && pace.started !== null, row % 2 ? -1 : 1);
+    sprite(x, y, chapter, time, motion() && tending, row % 2 ? -1 : 1);
     const fireflies = 8 + Math.floor(fraction * 32);
     for (let index = 0; index < fireflies; index += 1) {
       const flutter = (Math.sin(time * 2.4 + index * 1.9) + 1) / 2;
@@ -817,7 +924,9 @@ window.vocabQuest = (() => {
       const fraction = from + (target - from) * (1 - (1 - phase) ** 3);
       const currentContext = ctx;
       ctx = surface;
-      draw(chapter, fraction, now, phase < 1 ? phase : null, phase < 1);
+      if (task.id === "4") drawGarden(fraction, now, phase < 1 ? phase : null, fraction >= 1, phase < 1);
+      else if (task.id === "6" && fraction >= 1) drawRecall(1, now, null, true);
+      else draw(chapter, fraction, now, phase < 1 ? phase : null, phase < 1);
       ctx = currentContext;
       if (motion() && dialog.open && !document.hidden) studyFrame = requestAnimationFrame(paint);
     }

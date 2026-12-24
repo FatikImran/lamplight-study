@@ -1,0 +1,8 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Category": "Games",
+  "Description": "Native Windows Quest 3 study carriage.",
+  "TargetPlatforms": ["Windows"],
+  "Modules": [{ "Name": "CrownExpress", "Type": "Runtime", "LoadingPhase": "Default" }]
+}
