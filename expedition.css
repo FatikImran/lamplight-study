@@ -22,6 +22,11 @@ body{background:radial-gradient(ellipse at 72% -16%,#392842 0,#1c1d35 32rem,#101
 .district-name{width:100%;font:14px/1.15 var(--serif);overflow-wrap:anywhere}
 .district-stop small{font-size:10px;color:#b4a9c2}
 .task-meter{display:block;height:3px;margin-top:5px;overflow:hidden;background:#ffffff19;border-radius:10px}
+.route-actions,.route-move{display:flex;gap:6px;align-items:center}
+.route-actions{flex-wrap:wrap;justify-content:flex-end}
+#reorder-route[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.route-move button{min-width:34px;padding:.3rem .5rem}
+.route-move button:disabled{opacity:.35;cursor:default}
 .task-meter i{display:block;height:100%;background:linear-gradient(90deg,#b182a8,#f1cb87);border-radius:10px}
 .district-stop .task-meter{width:58%;margin:2px 0 0}
 .trail-panel{padding:20px 23px;background:radial-gradient(ellipse at 60% 0,#733b382e,transparent 70%),linear-gradient(120deg,#30243c,#23203a 55%,#252031);border-color:#795667}

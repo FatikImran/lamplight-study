@@ -9,7 +9,7 @@ const goals = [
   ["Revise all GRE vocabulary", "Revise the 25 lists of 50 words, then the final list of 250. Flag every missed word for the second pass. Count the final list as unit 26.", "gre", "Hard", 26, "lists", "The Hilltop Archive", true],
   ["Study for the HCI exam", "Review all 24 lecture slides. After each slide, recall its main idea in your own words and mark it complete.", "hci", "Hard", 24, "slides", "The Lecture Hall"],
   ["Revisit missed vocabulary", "Recall each missed word, then flip its flashcard to check the meaning and example. Missed cards come back for another try.", "gre", "Standard", 1, "review pass", "Crown Station", false, ["1"]],
-  ["Review the GRE guide", "Revise all 84 pages of your general GRE guide. Note any strategies you want to practice.", "gre", "Standard", 84, "pages", "The Map Room Gardens"],
+  ["Review the GRE guide", "Revise all 84 pages of your general GRE guide. Note any strategies you want to practice.", "gre", "Standard", 84, "pages", "The Sunken Chart"],
   ["Review the GRE error log", "Revisit all 85 entries and try to explain the correction before reading your notes.", "gre", "Hard", 85, "entries", "The Bridge Workshop"],
   ["Take a GRE diagnostic mock", "Finish your diagnostic mock and record what you want to address next.", "gre", "Hard", 1, "mock", "The Tram Power Station", true],
   ["Complete Princeton 1014 Questions", "Work through all 630 pages, including the tests in the book. Count only pages you have worked through.", "gre", "Hard", 630, "pages", "The Mountain Observatory", false, ["6"]],
@@ -75,7 +75,9 @@ function load() {
         ].includes(task.detail) ? goals[2][1] : task.detail;
         if (reward !== task.reward || detail !== task.detail) return { ...task, reward, detail };
       }
-      if (task.id === "4" && task.reward === "The Map Room") return { ...task, reward: goals[3][6] };
+      if (task.id === "4" && ["The Map Room", "The Map Room Gardens"].includes(task.reward)) {
+        return { ...task, reward: goals[3][6] };
+      }
       return task;
     });
     if (addRevision) tasks.push({
@@ -84,10 +86,17 @@ function load() {
       exam: "hci", difficulty: "Hard", total: 24, unit: "slides", reward: "The Star Atlas",
       tram: false, after: [], day: "", priority: "normal", progress: 0, note: ""
     });
+    const atlasIndex = tasks.findIndex((task) => task.id === hciRevisionId);
+    const guideIndex = tasks.findIndex((task) => task.id === "4");
+    if (!saved.atlasRouteOrdered && guideIndex >= 0 && atlasIndex > guideIndex) {
+      const [atlas] = tasks.splice(atlasIndex, 1);
+      tasks.splice(guideIndex, 0, atlas);
+    }
     const openGuide = Boolean(raw && !saved.guideDiveIntroduced && tasks.some((task) => isGuidePages(task) && task.progress < task.total));
     const city = window.cityLife.restore(saved.city, tasks, Date.now());
-    if (saved.guideDiveIntroduced && !addRevision && city === saved.city && tasks.every((task, index) => task === saved.tasks[index])) return saved;
-    const migrated = { ...saved, tasks, city, hciRevisionAdded: true, guideDiveIntroduced: true };
+    if (saved.guideDiveIntroduced && saved.atlasRouteOrdered && !addRevision && city === saved.city &&
+        tasks.every((task, index) => task === saved.tasks[index])) return saved;
+    const migrated = { ...saved, tasks, city, hciRevisionAdded: true, guideDiveIntroduced: true, atlasRouteOrdered: true };
     try {
       localStorage.setItem(storageKey, JSON.stringify(migrated));
       const currentQuest = localStorage.getItem(questStorageKey);
@@ -111,6 +120,7 @@ function load() {
 let state = load();
 let view = "play";
 let filter = "open";
+let reordering = false;
 let editingId = null;
 let activeId = null;
 let toastTimer;
@@ -182,13 +192,43 @@ function reason(task) {
   return why.join(" · ") || "First available task on your route";
 }
 
-function taskRow(task, index) {
+function routeTasks() {
+  return state.tasks.filter((task) => filter === "all" ||
+    (filter === "done" ? done(task) : !done(task) && (filter !== "today" || !task.day || task.day <= today())));
+}
+
+function moveQuest(id, direction) {
+  if (view !== "route" || !reordering || ![-1, 1].includes(direction)) return;
+  const visible = routeTasks();
+  const index = visible.findIndex((task) => task.id === id);
+  const neighbor = visible[index + direction];
+  if (index < 0 || !neighbor) return;
+  const task = visible[index];
+  const tasks = [...state.tasks];
+  tasks[tasks.indexOf(task)] = neighbor;
+  tasks[state.tasks.indexOf(neighbor)] = task;
+  if (!save({ ...state, tasks })) return;
+  const controls = $("#content").querySelectorAll("[data-move-quest]");
+  const buttons = Array.from(controls).filter((button) => button.dataset.moveQuest === id && !button.disabled);
+  (buttons.find((button) => Number(button.dataset.direction) === direction) ?? buttons[0])?.focus({ preventScroll: true });
+}
+
+function taskRow(task, index, visibleIndex, visibleCount) {
   const review = isRecallReview(task) ? window.flashcards.counts(task.id) : null;
   const unitStatus = review ? review.progress + "/" + review.total + " word milestones" : task.progress + "/" + task.total + " " + task.unit;
   const status = [examFor(task)?.name, task.day && formatDate(task.day), task.difficulty, unitStatus];
   if (done(task)) status.push(task.reward);
   if (!done(task) && blockers(task).length) status.push("Suggested after " + blockers(task).map((item) => item.title).join(", "));
-  return '<article class="task ' + (done(task) ? "done" : "") + '"><span class="number">' + (done(task) ? "✓" : String(index + 1).padStart(2, "0")) + '</span><button class="task-main" data-start="' + escapeHtml(task.id) + '"><strong>' + escapeHtml(task.title) + '</strong><small>' + escapeHtml(status.filter(Boolean).join(" · ")) + '</small>' + taskMeter(task) + '</button>' + quickButton(task, true) + '<button class="edit outline" data-edit="' + escapeHtml(task.id) + '" aria-label="Edit ' + escapeHtml(task.title) + '">Edit</button></article>';
+  const actions = reordering ? '<div class="route-move">' + [-1, 1].map((direction) => {
+    const up = direction === -1;
+    const disabled = up ? visibleIndex === 0 : visibleIndex === visibleCount - 1;
+    const label = "Move " + task.title + (up ? " up" : " down");
+    return '<button type="button" class="outline" data-move-quest="' + escapeHtml(task.id) + '" data-direction="' +
+      direction + '" aria-label="' + escapeHtml(label) + '"' + (disabled ? " disabled" : "") + '>' +
+      (up ? "↑" : "↓") + '</button>';
+  }).join("") + '</div>' : quickButton(task, true) + '<button class="edit outline" data-edit="' +
+    escapeHtml(task.id) + '" aria-label="Edit ' + escapeHtml(task.title) + '">Edit</button>';
+  return '<article class="task ' + (done(task) ? "done" : "") + '"><span class="number">' + (done(task) ? "✓" : String(index + 1).padStart(2, "0")) + '</span><button class="task-main" data-start="' + escapeHtml(task.id) + '"><strong>' + escapeHtml(task.title) + '</strong><small>' + escapeHtml(status.filter(Boolean).join(" · ")) + '</small>' + taskMeter(task) + '</button>' + actions + '</article>';
 }
 
 function render() {
@@ -209,12 +249,12 @@ function render() {
     $("#content").innerHTML = view === "city" ? cityMap() : "";
     return;
   }
-  const tasks = state.tasks.filter((task) => filter === "all" || (filter === "done" ? done(task) : filter === "today" ? !done(task) && (!task.day || task.day <= today()) : !done(task)));
+  const tasks = routeTasks();
   const next = recommend();
   const milestones = tramTasks();
   const tramCount = milestones.filter(done).length;
   const tabs = [["open", "Open"], ["today", "Available today"], ["done", "Completed"], ["all", "All tasks"]];
-  $("#content").innerHTML = cityMap() + '<div class="columns"><section><div class="section-head"><div><h2>Your route</h2><p class="muted">' + completed + ' of ' + state.tasks.length + ' tasks completed</p></div><button class="gold" id="add-task">+ Add task</button></div><div class="view-filters" aria-label="Task filters">' + tabs.map(([id, label]) => '<button aria-pressed="' + (filter === id) + '" class="' + (filter === id ? "selected" : "") + '" data-filter="' + id + '">' + label + '</button>').join("") + '</div>' + (tasks.length ? tasks.map((task) => taskRow(task, state.tasks.indexOf(task))).join("") : '<p class="empty card">No tasks in this view.</p>') +
+  $("#content").innerHTML = cityMap() + '<div class="columns"><section><div class="section-head"><div><h2>Your route</h2><p class="muted">' + completed + ' of ' + state.tasks.length + ' tasks completed</p></div><div class="route-actions"><button class="outline" id="reorder-route" aria-pressed="' + reordering + '">Reorder</button><button class="gold" id="add-task">+ Add task</button></div></div><div class="view-filters" aria-label="Task filters">' + tabs.map(([id, label]) => '<button aria-pressed="' + (filter === id) + '" class="' + (filter === id ? "selected" : "") + '" data-filter="' + id + '">' + label + '</button>').join("") + '</div>' + (tasks.length ? tasks.map((task, index) => taskRow(task, state.tasks.indexOf(task), index, tasks.length)).join("") : '<p class="empty card">No tasks in this view.</p>') +
     '</section><aside class="sidebar"><section class="card featured"><div class="eyebrow">RECOMMENDED NEXT</div>' + (next ? '<h2>' + escapeHtml(next.title) + '</h2><small>' + escapeHtml(reason(next)) + '</small><p>' + escapeHtml(next.note || next.detail || "Choose a concrete finish line and begin.") + '</p><div class="reward">✦ &nbsp; ' + escapeHtml(next.reward) + '</div><button class="outline" data-start="' + escapeHtml(next.id) + '">' + (next.progress || next.note ? "Resume expedition" : "Start expedition") + '</button>' + quickButton(next, true) : '<h2>Your route is clear</h2><p class="muted">Add a task or choose one from your route.</p>') +
     '</section><section class="card tram"><div class="eyebrow">CAMPAIGN MILESTONE</div><h2>' + (tramReady() ? "The tram is running" : "Restore the hillside tram") + '</h2><div class="bar" role="progressbar" aria-label="Tram restoration" aria-valuemin="0" aria-valuemax="' + (milestones.length || 1) + '" aria-valuenow="' + tramCount + '"><span style="--progress:' + (milestones.length ? tramCount / milestones.length * 100 : 0) + '%"></span></div><p class="muted">' + (milestones.length ? tramCount + " of " + milestones.length + " milestones complete" : "Choose tram milestones in the task editor.") + '</p><ul class="tram-list">' + milestones.map((task) => '<li><b>' + (done(task) ? "✓" : "◇") + '</b>' + escapeHtml(task.title) + '</li>').join("") + '</ul></section></aside></div>';
 }
@@ -567,6 +607,12 @@ document.addEventListener("click", (event) => {
   else if (button.id === "undo-progress" || button.id === "session-undo") undoLastCheckpoint();
   else if (button.dataset.advance) advanceTask(button);
   else if (button.id === "add-task") openEditor();
+  else if (button.id === "reorder-route") {
+    reordering = !reordering;
+    render();
+    $("#reorder-route")?.focus({ preventScroll: true });
+  }
+  else if (button.dataset.moveQuest) moveQuest(button.dataset.moveQuest, Number(button.dataset.direction));
   else if (button.dataset.edit) openEditor(taskFor(button.dataset.edit));
   else if (button.hasAttribute("data-log-vocab")) openSession(taskFor(questId));
   else if (button.dataset.start) {
@@ -608,7 +654,7 @@ function quickButton(task, compact = false) {
 }
 
 function taskMeter(task) {
-  const progress = isRecallReview(task) ? window.flashcards.counts(task.id) : task;
+  const progress = !done(task) && isRecallReview(task) ? window.flashcards.counts(task.id) : task;
   const amount = progress.total ? progress.progress / progress.total * 100 : 0;
   return '<span class="task-meter" aria-hidden="true"><i style="width:' + amount + '%"></i></span>';
 }
