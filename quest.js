@@ -55,7 +55,7 @@ window.vocabQuest = (() => {
   let lecture = null;
   let recall = false;
 
-  const paceKey = (number) => lecture ? "slide:" + number : number;
+  const paceKey = (number) => lecture ? (lecture.atlas ? lecture.id + ":" : "slide:") + number : number;
 
   function readStorage() {
     try {
@@ -107,17 +107,17 @@ window.vocabQuest = (() => {
 
   function mount(next, onFinish, allComplete, slideTrack = null, recallReview = false) {
     finishCallback = onFinish;
-    if (next === list && allComplete === finale && recallReview === recall && Boolean(slideTrack) === Boolean(lecture) &&
+    if (next === list && allComplete === finale && recallReview === recall && slideTrack?.id === lecture?.id &&
         (!slideTrack || slideTrack.completed.join(",") === lecture.completed.join(","))) {
       lecture = slideTrack;
       return;
     }
     clearTimeout(scrubTimer);
-    if (lecture && list && slideTrack && next !== list && pace.started !== null) {
+    if (lecture && list && slideTrack && (next !== list || slideTrack.id !== lecture.id) && pace.started !== null) {
       pace = { ...pace, elapsed: seconds(), started: null };
     }
     if (list) persist();
-    if (celebration && (celebration.lecture ? !slideTrack?.completed.includes(celebration.list) :
+    if (celebration && (celebration.lecture ? celebration.lecture !== slideTrack?.id || !slideTrack.completed.includes(celebration.list) :
         recallReview || slideTrack || (next !== celebration.list + 1 && !(allComplete && celebration.list === 26)))) {
       celebration = null;
     }
@@ -133,12 +133,14 @@ window.vocabQuest = (() => {
       frame = 0;
       section.innerHTML = allComplete ? '<div class="quest-finale"><p class="eyebrow">' +
         (recall ? 'QUEST 3 COMPLETE</p><h2>Arrived at Crown Station</h2><p class="muted">Missed-word review complete.' :
+          lecture?.atlas ? 'HCI REVISION COMPLETE</p><h2>The Star Atlas is restored</h2><p class="muted">All 24 stars are lit.' :
           lecture ? 'HCI QUEST COMPLETE</p><h2>The Lecture Hall is lit</h2><p class="muted">All 24 slides reviewed.' :
           'VOCABULARY EXPEDITION COMPLETE</p><h2>The Grand Archive is open</h2><p class="muted">All 25 lists and the final 250-word review are recorded on your trail.') +
         '</p></div><div class="quest-screen"><canvas width="' + width + '" height="' + height + '" aria-label="Restored location"></canvas></div>' : "";
       if (allComplete) {
         canvas = lookup("canvas");
         canvas.classList.toggle("train-canvas", recall);
+        configureAtlasCanvas();
         ctx = recall ? { canvas } : canvas.getContext("2d");
         if (recall) window.trainScene.attach(canvas, () => repaint(performance.now()));
         repaint(performance.now());
@@ -151,13 +153,14 @@ window.vocabQuest = (() => {
       return;
     }
     pace = restorePace(next);
-    const chapter = lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
+    const chapter = lecture?.atlas ? { title: "Restore the Star Atlas", project: "The Star Atlas" } :
+      lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
     const words = next === 26 ? "250 words · Final list" : "50 words";
     const routeStatus = next === 26 ? "Final area" :
       "Project " + (chapter.stage + 1) + " of 5" +
       (chapter.stage ? " · " + chapter.stage + (chapter.stage === 1 ? " project finished here" : " projects finished here") : "");
     const nextArea = chapters[chapter.area + 1];
-    const progressLabel = lecture ? "HCI · SLIDE " + next + " OF 24" : "VOCABULARY · LIST " + next + " OF 26 · " + chapter.zone.toUpperCase();
+    const progressLabel = lecture ? (lecture.atlas ? "HCI REVISION" : "HCI") + " · SLIDE " + next + " OF 24" : "VOCABULARY · LIST " + next + " OF 26 · " + chapter.zone.toUpperCase();
     const detail = lecture ? lecture.completed.length + " of 24 slides complete" : words + " · " + routeStatus;
     const picker = lecture ? '<label>Study <select id="hci-slide" aria-label="Choose HCI slide">' +
       Array.from({ length: 24 }, (_, index) => {
@@ -181,11 +184,19 @@ window.vocabQuest = (() => {
       (lecture ? 'slide ' : 'list ') + next + '</button>' +
       '<small class="quest-storage" hidden>Your browser could not save the pace settings.</small></div>';
     canvas = lookup("canvas");
+    configureAtlasCanvas();
     ctx = canvas.getContext("2d");
     lookup(".quest-minutes").value = pace.minutes;
     refreshMotionButton();
     repaint(performance.now());
     requestFrame();
+  }
+
+  function configureAtlasCanvas() {
+    if (!lecture?.atlas) return;
+    canvas.classList.add("atlas-canvas");
+    canvas.width = 840;
+    canvas.height = 356;
   }
 
   function mountRecall() {
@@ -220,7 +231,7 @@ window.vocabQuest = (() => {
       const fireworks = celebration && now - celebration.started < 1200 ? (now - celebration.started) / 1200 : null;
       if (fireworks === null) celebration = null;
       if (recall) window.trainScene.draw(ctx, 1, now, motion(), true);
-      else if (lecture) drawLecture(null, 1, now, fireworks);
+      else if (lecture) drawSlideScene(null, 1, now, fireworks);
       else draw(chapterFor(26), 1, now, fireworks);
       return;
     }
@@ -238,7 +249,7 @@ window.vocabQuest = (() => {
       if (lecture) void window.ambience.reward("slide-timer");
     }
     const active = pace.started !== null;
-    const chapter = lecture ? { zone: "Lecture Hall" } : chapterFor(list);
+    const chapter = lecture ? { zone: lecture.atlas ? "Star Atlas" : "Lecture Hall" } : chapterFor(list);
     const celebrating = celebration && now - celebration.started < 1200;
     if (!celebrating) celebration = null;
     const seek = lookup("#quest-seek");
@@ -262,7 +273,7 @@ window.vocabQuest = (() => {
     lookup(".quest-finish").disabled = Boolean(celebrating);
     if (lecture) {
       if (celebrating) banner.textContent = "Slide " + celebration.list + " complete!";
-      drawLecture(celebrating ? celebration.list : list, fraction, now, celebrating ? (now - celebration.started) / 1200 : null);
+      drawSlideScene(celebrating ? celebration.list : list, fraction, now, celebrating ? (now - celebration.started) / 1200 : null);
     } else if (celebrating) {
       const finished = chapterFor(celebration.list);
       banner.textContent = finished.project + " complete!";
@@ -314,7 +325,7 @@ window.vocabQuest = (() => {
       const finished = list;
       const previous = { ...pace };
       pace = { ...pace, elapsed: seconds(), started: null };
-      celebration = motion() ? { list: finished, lecture: Boolean(lecture), started: performance.now() } : null;
+      celebration = motion() ? { list: finished, lecture: lecture?.id, started: performance.now() } : null;
       if (!finishCallback(finished)) {
         pace = previous;
         celebration = null;
@@ -726,6 +737,14 @@ window.vocabQuest = (() => {
     }
   }
 
+  function drawSlideScene(selected, fraction, now, fireworks) {
+    if (lecture.atlas) {
+      window.hciAtlas.draw(ctx, selected, lecture.completed, fraction, motion() ? now / 1000 : 0, fireworks);
+    } else {
+      drawLecture(selected, fraction, now, fireworks);
+    }
+  }
+
   function drawLecture(selected, fraction, now, fireworks) {
     const chapter = chapters[4];
     const time = motion() ? now / 1000 : 0;
@@ -941,6 +960,7 @@ window.vocabQuest = (() => {
   function soundscape(task) {
     if (!task) return null;
     if (task.kind === "vocab-revision") return studyScenes[3].mode;
+    if (task.id === "hci-revision") return "lecture";
     if (task.id === "1" && task.unit === "lists" && task.total === 26) {
       return chapterFor(Math.min(26, task.progress + 1)).mode;
     }

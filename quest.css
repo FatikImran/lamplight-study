@@ -153,6 +153,8 @@ body[data-screen=play] .quest-screen canvas.train-canvas{image-rendering:auto;ob
 body[data-screen=play] .quest-screen:has(.train-canvas){background:#1a2632}
 body[data-screen=play]:not([data-menu-open]) .train-canvas{pointer-events:auto;cursor:grab}
 .train-canvas:active{cursor:grabbing}
+body[data-screen=play] .quest-screen:has(.atlas-canvas){background:#090d21}
+body[data-screen=play] .quest-screen canvas.atlas-canvas{object-fit:contain;object-position:center;image-rendering:auto}
 .train-display,.train-hint{position:absolute;z-index:1;color:#fae4b6;background:#101824e8;pointer-events:none}
 .train-display{right:3vw;bottom:5vh;min-width:190px;padding:10px 14px;border:1px solid #9d795966;border-radius:9px}
 .train-display small{display:block;font:600 10px system-ui;letter-spacing:.06em;color:#c2c8c4}

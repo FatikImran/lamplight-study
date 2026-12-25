@@ -23,6 +23,7 @@ const rewards = {
 };
 
 const storageKey = "lamplight-expedition-v1";
+const hciRevisionId = "hci-revision";
 const questStorageKey = "lamplight-current-quest";
 const $ = (selector, root = document) => root.querySelector(selector);
 const today = () => {
@@ -64,6 +65,7 @@ function load() {
           detail: task.detail === "Work through your HCI syllabus and test recall on the topics you plan to cover. Adjust the total units if you want to track topics separately."
             ? goals[1][1] : task.detail }
       : task) : saved.tasks;
+    const addRevision = !saved.hciRevisionAdded && !hciTasks.some((task) => task.id === hciRevisionId);
     const tasks = hciTasks.map((task) => {
       if (task.id === "3") {
         const reward = ["The Lantern Garden", "The Crown of Recall"].includes(task.reward) ? goals[2][6] : task.reward;
@@ -76,13 +78,21 @@ function load() {
       if (task.id === "4" && task.reward === "The Map Room") return { ...task, reward: goals[3][6] };
       return task;
     });
+    if (addRevision) tasks.push({
+      id: hciRevisionId, title: "Revise the HCI course",
+      detail: "Revisit the 24 lecture slides and explain each main idea from memory.",
+      exam: "hci", difficulty: "Hard", total: 24, unit: "slides", reward: "The Star Atlas",
+      tram: false, after: [], day: "", priority: "normal", progress: 0, note: ""
+    });
     const city = window.cityLife.restore(saved.city, tasks, Date.now());
-    if (city === saved.city && tasks.every((task, index) => task === saved.tasks[index])) return saved;
-    const migrated = { ...saved, tasks, city };
+    if (!addRevision && city === saved.city && tasks.every((task, index) => task === saved.tasks[index])) return saved;
+    const migrated = { ...saved, tasks, city, hciRevisionAdded: true };
     try {
       localStorage.setItem(storageKey, JSON.stringify(migrated));
       const currentQuest = localStorage.getItem(questStorageKey);
-      if (legacyHci?.progress === 0 && (!currentQuest || currentQuest === "1")) {
+      if (addRevision) {
+        localStorage.setItem(questStorageKey, hciRevisionId);
+      } else if (legacyHci?.progress === 0 && (!currentQuest || currentQuest === "1")) {
         localStorage.setItem(questStorageKey, "2");
       }
     } catch {
@@ -108,9 +118,8 @@ let displayedTreasury = null;
 let selectedUpgrade = null;
 let menuOpen = false;
 let questId = null;
-let selectedSlide = 0;
+const slideSelections = new Map();
 try { questId = localStorage.getItem(questStorageKey); } catch { /* Use the recommended quest. */ }
-try { selectedSlide = Number(localStorage.getItem("lamplight-current-hci-slide")); } catch { /* Start on the first unfinished slide. */ }
 
 function notify(message, undo = null) {
   const toast = $("#toast");
@@ -216,7 +225,7 @@ function renderPlay() {
   const recall = isRecallReview(task);
   const timed = vocabulary || lecture || recall;
   const slides = lecture ? completedSlides(task) : [];
-  const slide = lecture && !done(task) ? nextSlide(slides) : null;
+  const slide = lecture && !done(task) ? nextSlide(task, slides) : null;
   window.vocabQuest.mount(recall ? 1 : vocabulary && !done(task) ? task.progress + 1 : slide, (number) => {
     const current = taskFor(questId);
     if (isHciSlides(current) && !done(current) && !completedSlides(current).includes(number)) {
@@ -228,7 +237,10 @@ function renderPlay() {
     }
     return listsAreOriginal(current) && !done(current) &&
       recordProgress(current, current.progress + 1, current.note, true);
-  }, (vocabulary || lecture) && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null, recall ? task.id : false);
+  }, (vocabulary || lecture) && done(task), lecture ? {
+    id: task.id, atlas: task.id === hciRevisionId, completed: slides,
+    onSelect: (number) => selectSlide(task, number)
+  } : null, recall ? task.id : false);
 
   const dialog = $("#session-dialog");
   const mounted = dialog.classList.contains("game-session");
@@ -257,7 +269,7 @@ function renderPlay() {
 }
 
 function isHciSlides(task) {
-  return task?.id === "2" && task.unit === "slides" && task.total === 24;
+  return (task?.id === "2" || task?.id === hciRevisionId) && task.unit === "slides" && task.total === 24;
 }
 
 function isRecallReview(task) {
@@ -271,15 +283,23 @@ function completedSlides(task) {
   return Array.from({ length: task.progress }, (_, index) => index + 1);
 }
 
-function nextSlide(completed) {
+function slideSelectionKey(task) {
+  return task.id === "2" ? "lamplight-current-hci-slide" : "lamplight-current-hci-slide-" + task.id;
+}
+
+function nextSlide(task, completed) {
+  let selectedSlide = slideSelections.get(task.id) ?? 0;
+  if (!selectedSlide) {
+    try { selectedSlide = Number(localStorage.getItem(slideSelectionKey(task))); } catch { /* Use the first unfinished slide. */ }
+  }
   if (Number.isInteger(selectedSlide) && selectedSlide >= 1 && selectedSlide <= 24 && !completed.includes(selectedSlide)) return selectedSlide;
   const remaining = Array.from({ length: 24 }, (_, index) => index + 1).filter((number) => !completed.includes(number));
   return remaining.find((number) => number > selectedSlide) ?? remaining[0];
 }
 
-function selectSlide(number) {
-  selectedSlide = number;
-  try { localStorage.setItem("lamplight-current-hci-slide", String(number)); } catch { /* Keep the selection in memory. */ }
+function selectSlide(task, number) {
+  slideSelections.set(task.id, number);
+  try { localStorage.setItem(slideSelectionKey(task), String(number)); } catch { /* Keep the selection in memory. */ }
   renderPlay();
 }
 
@@ -604,11 +624,12 @@ function routeTiles(task) {
     name,
     targets: milestones.slice(index * 5, index * 5 + 5)
   })) : [{ name: task.reward, targets: milestones }];
+  const slideMarks = isHciSlides(task) ? new Set(completedSlides(task)) : null;
   return '<div class="trail-map' + (vocabulary ? ' vocabulary-map' : '') + '">' + groups.map(({ name, targets }) => {
     const reached = task.progress >= targets.at(-1);
     return '<div class="trail-chapter ' + (reached ? "chapter-complete" : "") + '"><span class="chapter-name">' +
       escapeHtml(name) + '</span><div class="trail-lamps">' + targets.map((target) => {
-        const lit = target <= task.progress;
+        const lit = slideMarks ? slideMarks.has(target) : target <= task.progress;
         const next = vocabulary && target === task.progress + 1;
         const flashed = freshCheckpoint?.id === task.id && target > freshCheckpoint.from && target <= task.progress;
         const title = checkpointLabel(task, target) + (lit ? " · Reached" : next ? " · Up next" : " · Ahead");
