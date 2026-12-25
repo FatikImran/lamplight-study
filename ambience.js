@@ -19,6 +19,7 @@ window.ambience = (() => {
     lecture:{ beds: [["room", .30], ["leaves", .14]], accent: "chimes", gap: [14, 25] },
     replant:{ beds: [["wind", .25], ["leaves", .29], ["ripples", .18]], accent: "birds", gap: [7, 17] },
     chart:  { beds: [["wind", .43], ["river", .21]], accent: "birds", gap: [10, 20] },
+    dive:   { beds: [["room", .28], ["current", .37]], accent: "water", gap: [16, 30] },
     repair: { beds: [["hearth", .46], ["room", .21]], accent: "chimes", gap: [15, 28] },
     power:  { beds: [["room", .35], ["hearth", .29]], accent: "chimes", gap: [12, 24] },
     observatory: { beds: [["wind", .32], ["room", .12]], accent: "night", gap: [10, 21] },
@@ -29,6 +30,7 @@ window.ambience = (() => {
     wind:    { high: 47, low: 720, presence: 210, wobble: .095, depth: .38 },
     leaves:  { high: 480, low: 2400, presence: 1200, wobble: .18, depth: .52 },
     river:   { high: 105, low: 1250, presence: 380, wobble: .11, depth: .17 },
+    current: { high: 47, low: 290, presence: 125, wobble: .09, depth: .24 },
     ripples: { high: 580, low: 2850, presence: 1510, wobble: .28, depth: .38 },
     room:    { high: 44, low: 380, presence: 140, wobble: .07, depth: .12 },
     hearth:  { high: 100, low: 1450, presence: 560, wobble: .19, depth: .32 }

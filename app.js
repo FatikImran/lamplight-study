@@ -84,13 +84,16 @@ function load() {
       exam: "hci", difficulty: "Hard", total: 24, unit: "slides", reward: "The Star Atlas",
       tram: false, after: [], day: "", priority: "normal", progress: 0, note: ""
     });
+    const openGuide = Boolean(raw && !saved.guideDiveIntroduced && tasks.some((task) => isGuidePages(task) && task.progress < task.total));
     const city = window.cityLife.restore(saved.city, tasks, Date.now());
-    if (!addRevision && city === saved.city && tasks.every((task, index) => task === saved.tasks[index])) return saved;
-    const migrated = { ...saved, tasks, city, hciRevisionAdded: true };
+    if (saved.guideDiveIntroduced && !addRevision && city === saved.city && tasks.every((task, index) => task === saved.tasks[index])) return saved;
+    const migrated = { ...saved, tasks, city, hciRevisionAdded: true, guideDiveIntroduced: true };
     try {
       localStorage.setItem(storageKey, JSON.stringify(migrated));
       const currentQuest = localStorage.getItem(questStorageKey);
-      if (addRevision) {
+      if (openGuide) {
+        localStorage.setItem(questStorageKey, "4");
+      } else if (addRevision) {
         localStorage.setItem(questStorageKey, hciRevisionId);
       } else if (legacyHci?.progress === 0 && (!currentQuest || currentQuest === "1")) {
         localStorage.setItem(questStorageKey, "2");
@@ -221,14 +224,14 @@ function renderPlay() {
   if (task && task.id !== questId) rememberQuest(task.id);
   window.ambience.setScene(view === "city" ? "city" : window.vocabQuest.soundscape(task));
   const vocabulary = listsAreOriginal(task);
-  const lecture = isHciSlides(task);
+  const lecture = isTimedReading(task);
   const recall = isRecallReview(task);
   const timed = vocabulary || lecture || recall;
   const slides = lecture ? completedSlides(task) : [];
   const slide = lecture && !done(task) ? nextSlide(task, slides) : null;
   window.vocabQuest.mount(recall ? 1 : vocabulary && !done(task) ? task.progress + 1 : slide, (number) => {
     const current = taskFor(questId);
-    if (isHciSlides(current) && !done(current) && !completedSlides(current).includes(number)) {
+    if (isTimedReading(current) && !done(current) && !completedSlides(current).includes(number)) {
       return recordProgress(current, current.progress + 1, current.note, true, number);
     }
     if (isRecallReview(current)) {
@@ -238,7 +241,8 @@ function renderPlay() {
     return listsAreOriginal(current) && !done(current) &&
       recordProgress(current, current.progress + 1, current.note, true);
   }, (vocabulary || lecture) && done(task), lecture ? {
-    id: task.id, atlas: task.id === hciRevisionId, completed: slides,
+    id: task.id, atlas: task.id === hciRevisionId, dive: isGuidePages(task), total: task.total,
+    unit: isGuidePages(task) ? "page" : "slide", completed: slides,
     onSelect: (number) => selectSlide(task, number)
   } : null, recall ? task.id : false);
 
@@ -268,7 +272,12 @@ function renderPlay() {
     '<button class="outline" data-view="route">Open route</button>';
 }
 
-function isHciSlides(task) {
+function isGuidePages(task) {
+  return task?.id === "4" && task.unit === "pages" && task.total === 84;
+}
+
+function isTimedReading(task) {
+  if (isGuidePages(task)) return true;
   return (task?.id === "2" || task?.id === hciRevisionId) && task.unit === "slides" && task.total === 24;
 }
 
@@ -277,13 +286,14 @@ function isRecallReview(task) {
 }
 
 function completedSlides(task) {
-  const stored = task.completedSlides;
+  const stored = isGuidePages(task) ? task.completedPages : task.completedSlides;
   if (Array.isArray(stored) && stored.length === task.progress && new Set(stored).size === stored.length &&
       stored.every((slide) => Number.isInteger(slide) && slide >= 1 && slide <= task.total)) return stored;
   return Array.from({ length: task.progress }, (_, index) => index + 1);
 }
 
 function slideSelectionKey(task) {
+  if (isGuidePages(task)) return "lamplight-current-guide-page";
   return task.id === "2" ? "lamplight-current-hci-slide" : "lamplight-current-hci-slide-" + task.id;
 }
 
@@ -292,8 +302,8 @@ function nextSlide(task, completed) {
   if (!selectedSlide) {
     try { selectedSlide = Number(localStorage.getItem(slideSelectionKey(task))); } catch { /* Use the first unfinished slide. */ }
   }
-  if (Number.isInteger(selectedSlide) && selectedSlide >= 1 && selectedSlide <= 24 && !completed.includes(selectedSlide)) return selectedSlide;
-  const remaining = Array.from({ length: 24 }, (_, index) => index + 1).filter((number) => !completed.includes(number));
+  if (Number.isInteger(selectedSlide) && selectedSlide >= 1 && selectedSlide <= task.total && !completed.includes(selectedSlide)) return selectedSlide;
+  const remaining = Array.from({ length: task.total }, (_, index) => index + 1).filter((number) => !completed.includes(number));
   return remaining.find((number) => number > selectedSlide) ?? remaining[0];
 }
 
@@ -418,6 +428,7 @@ $("#task-form").addEventListener("submit", (event) => {
   const task = {
     ...(revision ? { kind: "vocab-revision" } : {}),
     ...(previous?.completedSlides ? { completedSlides: previous.completedSlides } : {}),
+    ...(previous?.completedPages ? { completedPages: previous.completedPages } : {}),
     id: previous?.id ?? newId(), title, detail: data.detail.trim(), exam: data.exam, difficulty, day: data.day,
     priority: data.priority, total, unit, tram: form.elements.tram.checked, progress,
     after: previous?.after ?? [], note: previous?.note ?? "",
@@ -617,16 +628,18 @@ function cityMap() {
 
 function routeTiles(task) {
   const vocabulary = listsAreOriginal(task);
-  const markCount = Math.min(task.total, task.unit === "slides" ? 24 : 12);
+  const markCount = isTimedReading(task) ? task.total : Math.min(task.total, 12);
   const milestones = vocabulary ? Array.from({ length: 26 }, (_, index) => index + 1) :
     Array.from({ length: markCount }, (_, index) => Math.ceil((index + 1) * task.total / markCount));
   const groups = vocabulary ? chapterNames.map((name, index) => ({
     name,
     targets: milestones.slice(index * 5, index * 5 + 5)
+  })) : isGuidePages(task) ? Array.from({ length: 7 }, (_, index) => ({
+    name: "Dive sector " + (index + 1), targets: milestones.slice(index * 12, (index + 1) * 12)
   })) : [{ name: task.reward, targets: milestones }];
-  const slideMarks = isHciSlides(task) ? new Set(completedSlides(task)) : null;
+  const slideMarks = isTimedReading(task) ? new Set(completedSlides(task)) : null;
   return '<div class="trail-map' + (vocabulary ? ' vocabulary-map' : '') + '">' + groups.map(({ name, targets }) => {
-    const reached = task.progress >= targets.at(-1);
+    const reached = slideMarks ? targets.every((target) => slideMarks.has(target)) : task.progress >= targets.at(-1);
     return '<div class="trail-chapter ' + (reached ? "chapter-complete" : "") + '"><span class="chapter-name">' +
       escapeHtml(name) + '</span><div class="trail-lamps">' + targets.map((target) => {
         const lit = slideMarks ? slideMarks.has(target) : target <= task.progress;
@@ -646,15 +659,15 @@ function lightPosition() {
 
 function recordProgress(task, progress, note, allowUndo = false, slideNumber) {
   const updated = { ...task, progress, note };
-  if (isHciSlides(task)) {
+  if (isTimedReading(task)) {
     const slides = completedSlides(task);
     const remaining = Array.from({ length: task.total }, (_, index) => index + 1).filter((number) => !slides.includes(number));
-    updated.completedSlides = slideNumber ? [...slides, slideNumber] : [...slides, ...remaining].slice(0, progress);
+    updated[isGuidePages(task) ? "completedPages" : "completedSlides"] = slideNumber ? [...slides, slideNumber] : [...slides, ...remaining].slice(0, progress);
   }
   const unlocked = done(updated) && !done(task);
   const wasReady = tramReady();
   const entry = journalEntry(updated, unlocked ? task.reward : "");
-  if (slideNumber) entry.progress = "Slide " + slideNumber + " · " + entry.progress;
+  if (slideNumber) entry.progress = checkpointLabel(task, slideNumber) + " · " + entry.progress;
   const tasks = state.tasks.map((item) => item.id === task.id ? updated : item);
   const beforeCity = state.city;
   const { city, coins } = window.cityLife.advance(beforeCity, task, updated, Date.now());
@@ -665,7 +678,7 @@ function recordProgress(task, progress, note, allowUndo = false, slideNumber) {
     return false;
   }
   const message = !wasReady && tramReady() ? "The hillside tram is running. Look for it on the hill." :
-    unlocked ? task.reward + " restored." : slideNumber ? "Slide " + slideNumber + " complete." : progress > task.progress && listsAreOriginal(task) ?
+    unlocked ? task.reward + " restored." : slideNumber ? checkpointLabel(task, slideNumber) + " complete." : progress > task.progress && listsAreOriginal(task) ?
       (progress % 5 === 0 ? chapterNames[progress / 5 - 1] + " is fully lit." :
         checkpointLabel(task, progress) + " complete. A new lantern is lit.") : "Checkpoint saved.";
   notify(message + (coins ? " +" + coins + (coins === 1 ? " coin." : " coins.") : ""),
