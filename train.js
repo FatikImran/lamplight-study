@@ -100,11 +100,13 @@ window.trainScene = (() => {
       }`));
     gl.attachShader(program, compile(gl.FRAGMENT_SHADER, `
       precision mediump float;
+      uniform vec3 uSky;
+      uniform vec3 uLight;
       varying vec3 vColor;
       varying float vDepth;
       void main() {
         float fog = clamp((vDepth - 12.0) / 115.0, 0.0, 0.83);
-        gl_FragColor = vec4(mix(vColor, vec3(0.58, 0.69, 0.74), fog), 1.0);
+        gl_FragColor = vec4(mix(vColor * uLight, uSky, fog), 1.0);
       }`));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
@@ -115,6 +117,15 @@ window.trainScene = (() => {
     const aspectAt = gl.getUniformLocation(program, "uAspect");
     const swayAt = gl.getUniformLocation(program, "uSway");
     const shiftAt = gl.getUniformLocation(program, "uShift");
+    const skyAt = gl.getUniformLocation(program, "uSky");
+    const lightAt = gl.getUniformLocation(program, "uLight");
+    const daylight = [
+      [[.58, .69, .74], [1, 1, 1]],
+      [[.83, .41, .32], [1.09, .73, .61]],
+      [[.032, .050, .12], [.18, .25, .43]],
+      [[.76, .44, .47], [.91, .69, .78]],
+      [[.58, .69, .74], [1, 1, 1]]
+    ];
     function bufferMesh(vertices) {
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -137,13 +148,21 @@ window.trainScene = (() => {
       lastTime = time;
       wasMoving = moving;
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(.58, .69, .74, 1);
+      const hour = Math.max(0, Math.min(4, fraction * 4));
+      const index = Math.min(3, Math.floor(hour));
+      const blend = hour - index;
+      const eased = blend * blend * (3 - 2 * blend);
+      const [sky, light] = daylight[index].map((color, channel) =>
+        color.map((value, component) => value + (daylight[index + 1][channel][component] - value) * eased));
+      gl.clearColor(...sky, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);
       gl.uniform2f(yawAt, Math.cos(yaw), Math.sin(yaw));
       gl.uniform2f(pitchAt, Math.cos(pitch), Math.sin(pitch));
       gl.uniform1f(aspectAt, canvas.width / canvas.height);
       gl.uniform1f(swayAt, moving ? .012 * Math.sin(time / 480) : 0);
+      gl.uniform3f(skyAt, ...sky);
+      gl.uniform3f(lightAt, ...light);
       const drawMesh = ({ buffer, count }, shift = 0) => {
         gl.uniform1f(shiftAt, shift);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -156,6 +175,7 @@ window.trainScene = (() => {
       drawMesh(horizon);
       for (let tile = -1; tile <= 2; tile += 1) drawMesh(trackside, tile * tileLength - travel);
       if (fraction > .86) drawMesh(station, 28 - (fraction - .86) * 200);
+      gl.uniform3f(lightAt, 1, .96, .90);
       drawMesh(interior);
     };
   }

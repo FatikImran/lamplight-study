@@ -16,7 +16,9 @@ window.flashcards = (() => {
     deck.set(cardKey(card.word), { ...card, senses: senses.length ? senses : [card] });
   }
   const order = [...deck.keys()];
-  let review = restore();
+  let taskId = "3";
+  let root = readStorage();
+  let review = restore(root);
   let cardArea;
   let finish;
   let paint;
@@ -24,28 +26,37 @@ window.flashcards = (() => {
   let tucked = false;
   let retryTimer = 0;
   let storageFailed = false;
+  let showMilestones = false;
   let trip = { from: ratio(), to: ratio(), started: 0 };
 
   function newPass(mode, levels, everMissed = []) {
     const pastMisses = new Set(everMissed);
     const revision = () => ["red", "yellow"].flatMap((level) => order.filter((key) => levels[key] === level));
     return {
-      version: 2, mode, levels, known: order, everMissed,
+      version: 2, mode, levels, startingLevels: { ...levels }, known: order, everMissed,
       targets: mode === "all" ? order : mode === "past-misses" ? order.filter((key) => pastMisses.has(key)) : revision(),
       mastered: [], missed: [], deferred: {}, turn: 0, active: null, finished: false
     };
   }
 
-  function restore() {
+  function readStorage() {
     try {
-      const raw = JSON.parse(localStorage.getItem(storageKey));
+      const data = JSON.parse(localStorage.getItem(storageKey));
+      return data?.version === 2 ? data : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function restore(raw, shared = raw) {
+    const levels = Object.fromEntries(order.map((key) => [
+      key, ["yellow", "green"].includes(shared?.levels?.[key]) ? shared.levels[key] : "red"
+    ]));
+    const everMissed = [...new Set((Array.isArray(shared?.everMissed) ? shared.everMissed :
+      Array.isArray(shared?.missed) ? shared.missed : []).filter((key) => deck.has(key)))];
+    try {
       if (raw?.version === 2 && Number.isSafeInteger(raw.turn) && raw.turn >= 0 && Array.isArray(raw.targets)) {
-        const levels = Object.fromEntries(order.map((key) => [
-          key, ["yellow", "green"].includes(raw.levels?.[key]) ? raw.levels[key] : "red"
-        ]));
         const mode = ["all", "past-misses"].includes(raw.mode) ? raw.mode : "revision";
-        const everMissed = [...new Set((Array.isArray(raw.everMissed) ? raw.everMissed :
-          Array.isArray(raw.missed) ? raw.missed : []).filter((key) => deck.has(key)))];
         const fresh = newPass(mode, levels, everMissed);
         const known = new Set(Array.isArray(raw.known) ? raw.known : raw.targets);
         const targets = [...new Set(raw.targets.filter((key) => deck.has(key)))];
@@ -56,21 +67,54 @@ window.flashcards = (() => {
         const deferred = Object.fromEntries(Object.entries(raw.deferred || {}).filter(([key, retry]) =>
           targetSet.has(key) && !mastered.includes(key) && Number.isFinite(retry?.at) && Number.isSafeInteger(retry?.turn)));
         const active = targetSet.has(raw.active) && !mastered.includes(raw.active) ? raw.active : null;
-        return { ...fresh, targets, mastered, missed, deferred, turn: raw.turn, active, finished: raw.finished === true };
+        return { ...fresh, startingLevels: raw.startingLevels ?? { ...levels },
+          targets, mastered, missed, deferred, turn: raw.turn, active, finished: raw.finished === true };
       }
     } catch {
       // A missing or unreadable save starts a fresh review.
     }
-    return newPass("revision", Object.fromEntries(order.map((key) => [key, "red"])));
+    return newPass("revision", levels, everMissed);
+  }
+
+  function correctPriorRatings() {
+    if (root?.correctedLacerateWeary) return;
+    const keys = ["word:lacerate", "word:weary"].filter((key) => deck.has(key));
+    function correct(pass) {
+      if (!Array.isArray(pass?.targets) || pass.finished) return pass;
+      const targets = [...new Set([...pass.targets, ...keys])];
+      const missed = keys;
+      return { ...pass, targets, mastered: (pass.mastered || []).filter((key) => !missed.includes(key)),
+        missed: [...new Set([...(pass.missed || []), ...missed])] };
+    }
+    const base = root ?? review;
+    const levels = { ...base.levels };
+    keys.forEach((key) => { levels[key] = "red"; });
+    const sessions = Object.fromEntries(Object.entries(base.sessions || {}).map(([id, pass]) => [id, correct(pass)]));
+    root = { ...correct(base), levels, sessions, correctedLacerateWeary: true,
+      everMissed: [...new Set([...(base.everMissed || base.missed || []), ...keys])] };
+    review = restore(root);
+    save();
   }
 
   function save() {
+    const sessions = root?.sessions || {};
+    root = taskId === "3" ? { ...root, ...review, sessions } : {
+      ...root, levels: review.levels, everMissed: review.everMissed,
+      sessions: { ...sessions, [taskId]: review }
+    };
     try {
-      localStorage.setItem(storageKey, JSON.stringify(review));
+      localStorage.setItem(storageKey, JSON.stringify(root));
       storageFailed = false;
     } catch {
       storageFailed = true;
     }
+  }
+
+  correctPriorRatings();
+
+  function counts(id) {
+    const pass = id === taskId ? review : restore(id === "3" ? root : root.sessions?.[id], root);
+    return { progress: pass.mastered.length, total: pass.targets.length };
   }
 
   function ratio() {
@@ -197,6 +241,29 @@ window.flashcards = (() => {
         const warning = appendText(card, "p", "recall-example", "Your browser couldn’t save this review.");
         warning.setAttribute("role", "alert");
       }
+      if (review.targets.length) {
+        const milestones = document.createElement("details");
+        milestones.className = "recall-milestones";
+        milestones.open = showMilestones;
+        appendText(milestones, "summary", "", review.targets.length + " word milestones");
+        function fillMilestones() {
+          if (!milestones.open || milestones.querySelector("ol")) return;
+          const marks = new Set(review.mastered);
+          const list = appendText(milestones, "ol", "", "");
+          for (const [index, target] of review.targets.entries()) {
+            const complete = marks.has(target);
+            const item = appendText(list, "li", complete ? "milestone-reached" : "", complete ? "✓" : String(index + 1));
+            item.setAttribute("aria-label", "Word " + (index + 1) + (complete ? ", recalled" : ", pending"));
+          }
+        }
+        fillMilestones();
+        milestones.addEventListener("toggle", () => {
+          if (!milestones.isConnected) return;
+          showMilestones = milestones.open;
+          fillMilestones();
+        });
+        card.append(milestones);
+      }
     }
     if (focus) cardArea.querySelector('[data-card-action="' + focus + '"]')?.focus({ preventScroll: true });
   }
@@ -229,6 +296,7 @@ window.flashcards = (() => {
     review = newPass(mode, review.levels, review.everMissed);
     review.active = nextCard();
     trip = { from: 0, to: 0, started: 0 };
+    showMilestones = false;
     save();
     render("flip");
     paint?.();
@@ -240,8 +308,10 @@ window.flashcards = (() => {
     const levels = { ...review.levels };
     for (const key of review.mastered) {
       if (missed.has(key)) levels[key] = "red";
-      else if (levels[key] === "red") levels[key] = "yellow";
-      else levels[key] = "green";
+      else {
+        const initial = review.startingLevels[key] ?? "red";
+        if (levels[key] === initial) levels[key] = initial === "red" ? "yellow" : "green";
+      }
     }
     review = { ...review, levels, finished: true };
     save();
@@ -279,7 +349,13 @@ window.flashcards = (() => {
     handle(action);
   });
 
-  function mount(area, onFinish, onChange) {
+  function mount(area, onFinish, onChange, id = "3") {
+    if (id !== taskId) {
+      taskId = id;
+      review = restore(id === "3" ? root : root.sessions?.[id], root);
+      trip = { from: ratio(), to: ratio(), started: 0 };
+      showMilestones = false;
+    }
     cardArea = area;
     finish = onFinish;
     paint = onChange;
@@ -294,5 +370,7 @@ window.flashcards = (() => {
     });
   }
 
-  return { mount, journey, allMastered, finished: () => review.finished, size: order.length };
+  return { mount, journey, allMastered, counts,
+    revisionSize: () => order.filter((key) => root.levels?.[key] !== "green").length,
+    finished: () => review.finished, size: order.length };
 })();

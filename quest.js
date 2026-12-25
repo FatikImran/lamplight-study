@@ -189,7 +189,8 @@ window.vocabQuest = (() => {
   }
 
   function mountRecall() {
-    section.innerHTML = '<header class="quest-header"><div><p class="eyebrow">QUEST 3 · MISSED VOCABULARY</p>' +
+    section.innerHTML = '<header class="quest-header"><div><p class="eyebrow">' +
+      (recall === "3" ? "QUEST 3 · MISSED VOCABULARY" : "VOCABULARY REVISION") + '</p>' +
       '<h2>The Crown Express</h2></div><div class="quest-config"><button class="outline train-center" type="button">Center view</button>' +
       '<button class="outline quest-motion" type="button"></button></div></header>' +
       '<div class="quest-screen"><canvas class="train-canvas" aria-label="First-person Crown Express carriage"></canvas></div>' +
@@ -201,7 +202,7 @@ window.vocabQuest = (() => {
       requestFrame();
     };
     window.trainScene.attach(canvas, refresh);
-    window.flashcards.mount(lookup(".recall-cards"), () => finishCallback(list), refresh);
+    window.flashcards.mount(lookup(".recall-cards"), () => finishCallback(list), refresh, recall);
     refreshMotionButton();
     refresh();
   }
@@ -939,6 +940,7 @@ window.vocabQuest = (() => {
 
   function soundscape(task) {
     if (!task) return null;
+    if (task.kind === "vocab-revision") return studyScenes[3].mode;
     if (task.id === "1" && task.unit === "lists" && task.total === 26) {
       return chapterFor(Math.min(26, task.progress + 1)).mode;
     }

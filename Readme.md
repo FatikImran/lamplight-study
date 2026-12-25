@@ -32,7 +32,9 @@ Quest 3 is a 120 km flashcard review on the Crown Express. Try to recall the wor
 
 Press **H** to tuck away the card or bring it back. Click the 3D carriage and move your mouse to look around from your seat. Press **Escape** to release the mouse and show the menu. If your browser blocks mouse capture, click and drag to look. The Crown of Recall constellation appears after the diagnostic mock in Quest 6.
 
-The merged local deck contains 448 headwords. Screenshot meanings and examples are preserved. Supplemental senses use paraphrased definitions, original examples, and dictionary source links on the back of each card.
+The merged local deck contains 452 headwords. Screenshot meanings and examples are preserved. Supplemental senses use paraphrased definitions, original examples, and dictionary source links on the back of each card.
+
+Choose **Route → Add task → Vocabulary revision preset** to start another Crown Express pass. Each task saves its own place while sharing your revision history. Quest 3 and revision tasks show one milestone per word in the current pass. Outside the train, the sky fades through sunset, night, and sunrise as you complete the route.
 
 ![Crown Express window view halfway to the station](docs/crown-express.png)
 

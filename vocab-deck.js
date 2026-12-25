@@ -6051,5 +6051,168 @@ window.missedVocabDeck = [
         "source": "https://www.merriam-webster.com/dictionary/relinquish"
       }
     ]
+  },
+  {
+    "word": "unremitting",
+    "meaning": "adjective: continuing steadily without stopping or easing",
+    "example": "Unremitting rain kept the trail closed for three days.",
+    "senses": [
+      {
+        "meaning": "adjective: continuing steadily without stopping or easing",
+        "example": "Unremitting rain kept the trail closed for three days.",
+        "source": "https://www.merriam-webster.com/dictionary/unremitting"
+      }
+    ]
+  },
+  {
+    "word": "slack",
+    "meaning": "adjective: loose, with little or no tension",
+    "example": "The guide warned us that the rope had gone slack.",
+    "senses": [
+      {
+        "meaning": "adjective: loose, with little or no tension",
+        "example": "The guide warned us that the rope had gone slack.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: careless about duties or insufficiently strict",
+        "example": "The inspector found that supervision had grown slack.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: slow, sluggish, or lacking energy",
+        "example": "At that slack pace, we would reach the inn after dark.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: mild in degree, especially only moderately warm",
+        "example": "The baker finished drying the biscuits in a slack oven.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: moving very slowly, as of a wind, current, or tide",
+        "example": "The crew waited for slack water before crossing the channel.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: lacking firmness, strength, or steadiness",
+        "example": "His slack grip let the heavy bag slip.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: quiet, with little business or activity",
+        "example": "The shop uses the slack season to train new staff.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective: poorly finished or lacking care in execution",
+        "example": "She sent the slack piece of work back for revision.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "adjective, phonetics: lax, produced with comparatively little muscular tension",
+        "example": "The phonetics class compared tense and slack vowels.",
+        "source": "https://www.collinsdictionary.com/dictionary/english/slack"
+      },
+      {
+        "meaning": "noun: the loose part of a line or material, or the looseness itself",
+        "example": "Pull the slack out of the strap before lifting the crate.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun: a pause or lull in movement or flow",
+        "example": "The boat crossed during the slack between tidal currents.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun: a quiet period of little trade or work",
+        "example": "The repair shop closes early during the winter slack.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun: unused capacity, time, or resources",
+        "example": "We left a little slack in the budget for repairs.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun: a shortfall in work or resources that needs to be covered",
+        "example": "Two volunteers picked up the slack after the coordinator left.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun: extra leeway or relief from pressure",
+        "example": "Cut her some slack while she learns the new system.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun, usually plural slacks: trousers, often neat but less formal than suit trousers",
+        "example": "He packed a pair of gray slacks for the trip.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun, northern English dialect: a shallow valley or pass between hills",
+        "example": "The path drops into a slack before climbing to the moor.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "noun, mining: fine particles and fragments screened from coal",
+        "example": "The crew swept the coal slack into a separate bin.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "verb: to loosen or become loose",
+        "example": "Slack the line slightly so the boat can swing.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "verb: to reduce, slow, moderate, or let up",
+        "example": "The rain began to slack as we approached town.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "verb: to shirk a duty or put too little effort into it",
+        "example": "He started to slack once the supervisor left.",
+        "source": "https://www.merriam-webster.com/dictionary/slack"
+      },
+      {
+        "meaning": "verb, chemistry, less common: to slake, as when lime reacts with water",
+        "example": "The old instructions say to slack the lime before preparing the mortar.",
+        "source": "https://www.collinsdictionary.com/dictionary/english/slack"
+      },
+      {
+        "meaning": "adverb: loosely, without tension, or without due care",
+        "example": "The cable hung slack between the posts.",
+        "source": "https://www.collinsdictionary.com/dictionary/english/slack"
+      }
+    ]
+  },
+  {
+    "word": "jeopardy",
+    "meaning": "noun: danger of injury, damage, or loss",
+    "example": "The unexpected flood put the harvest in jeopardy.",
+    "senses": [
+      {
+        "meaning": "noun: danger of injury, damage, or loss",
+        "example": "The unexpected flood put the harvest in jeopardy.",
+        "source": "https://www.merriam-webster.com/dictionary/jeopardy"
+      },
+      {
+        "meaning": "noun, law: the risk of conviction to which an accused person is exposed when placed on trial",
+        "example": "The court considered whether jeopardy had already attached at the first trial.",
+        "source": "https://dictionary.findlaw.com/definition/jeopardy.html"
+      }
+    ]
+  },
+  {
+    "word": "sensationalize",
+    "meaning": "verb: to present something as unusually shocking or exciting, often by exaggerating it to attract attention",
+    "example": "The editor resisted pressure to sensationalize the report about the outage.",
+    "senses": [
+      {
+        "meaning": "verb: to present something as unusually shocking or exciting, often by exaggerating it to attract attention",
+        "example": "The editor resisted pressure to sensationalize the report about the outage.",
+        "source": "https://dictionary.cambridge.org/dictionary/english/sensationalize"
+      }
+    ]
   }
 ];

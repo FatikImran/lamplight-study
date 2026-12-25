@@ -171,7 +171,9 @@ function reason(task) {
 }
 
 function taskRow(task, index) {
-  const status = [examFor(task)?.name, task.day && formatDate(task.day), task.difficulty, task.progress + "/" + task.total + " " + task.unit];
+  const review = isRecallReview(task) ? window.flashcards.counts(task.id) : null;
+  const unitStatus = review ? review.progress + "/" + review.total + " word milestones" : task.progress + "/" + task.total + " " + task.unit;
+  const status = [examFor(task)?.name, task.day && formatDate(task.day), task.difficulty, unitStatus];
   if (done(task)) status.push(task.reward);
   if (!done(task) && blockers(task).length) status.push("Suggested after " + blockers(task).map((item) => item.title).join(", "));
   return '<article class="task ' + (done(task) ? "done" : "") + '"><span class="number">' + (done(task) ? "✓" : String(index + 1).padStart(2, "0")) + '</span><button class="task-main" data-start="' + escapeHtml(task.id) + '"><strong>' + escapeHtml(task.title) + '</strong><small>' + escapeHtml(status.filter(Boolean).join(" · ")) + '</small>' + taskMeter(task) + '</button>' + quickButton(task, true) + '<button class="edit outline" data-edit="' + escapeHtml(task.id) + '" aria-label="Edit ' + escapeHtml(task.title) + '">Edit</button></article>';
@@ -222,11 +224,11 @@ function renderPlay() {
     }
     if (isRecallReview(current)) {
       return window.flashcards.allMastered() && (done(current) ||
-        recordProgress(current, current.progress + 1, current.note));
+        recordProgress(current, current.total, current.note));
     }
     return listsAreOriginal(current) && !done(current) &&
       recordProgress(current, current.progress + 1, current.note, true);
-  }, (vocabulary || lecture) && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null, recall);
+  }, (vocabulary || lecture) && done(task), lecture ? { completed: slides, onSelect: selectSlide } : null, recall ? task.id : false);
 
   const dialog = $("#session-dialog");
   const mounted = dialog.classList.contains("game-session");
@@ -259,7 +261,7 @@ function isHciSlides(task) {
 }
 
 function isRecallReview(task) {
-  return task?.id === "3" && task.total === 1;
+  return task?.id === "3" && task.total === 1 || task?.kind === "vocab-revision";
 }
 
 function completedSlides(task) {
@@ -327,6 +329,11 @@ function openEditor(task) {
   editingId = task?.id ?? null;
   const form = $("#task-form");
   form.reset();
+  const preset = $("#vocab-revision-preset");
+  preset.hidden = Boolean(task);
+  preset.setAttribute("aria-pressed", "false");
+  form.elements.total.readOnly = isRecallReview(task);
+  form.elements.unit.readOnly = isRecallReview(task);
   form.elements.exam.replaceChildren(new Option("No exam", ""), ...state.exams.map((exam) => new Option(exam.name, exam.id)));
   for (const key of ["title", "detail", "exam", "difficulty", "day", "priority", "total", "unit"]) {
     if (task) form.elements[key].value = task[key];
@@ -338,6 +345,24 @@ function openEditor(task) {
   $("#delete-task").hidden = !task;
   $("#editor").showModal();
 }
+
+$("#vocab-revision-preset").addEventListener("click", (event) => {
+  const form = $("#task-form");
+  const total = window.flashcards.revisionSize();
+  if (!total) {
+    notify("No words are currently on the revision list.");
+    return;
+  }
+  event.currentTarget.setAttribute("aria-pressed", "true");
+  form.elements.title.value = "Vocabulary revision";
+  form.elements.detail.value = "Recall the words on your active revision list aboard the Crown Express.";
+  form.elements.exam.value = state.exams.some((exam) => exam.id === "gre") ? "gre" : "";
+  form.elements.difficulty.value = "Standard";
+  form.elements.unit.value = "words";
+  form.elements.total.value = total;
+  form.elements.total.readOnly = true;
+  form.elements.unit.readOnly = true;
+});
 
 function assignReward(difficulty, excludedId) {
   const used = new Set(state.tasks.filter((task) => task.id !== excludedId).map((task) => task.reward));
@@ -360,6 +385,7 @@ $("#task-form").addEventListener("submit", (event) => {
   const form = event.currentTarget;
   const data = Object.fromEntries(new FormData(form));
   const previous = taskFor(editingId);
+  const revision = previous?.kind === "vocab-revision" || $("#vocab-revision-preset").getAttribute("aria-pressed") === "true";
   const title = data.title.trim();
   const unit = data.unit.trim();
   const total = Number(data.total);
@@ -370,11 +396,13 @@ $("#task-form").addEventListener("submit", (event) => {
   const difficulty = data.difficulty;
   const progress = previous && done(previous) ? total : previous?.progress ?? 0;
   const task = {
+    ...(revision ? { kind: "vocab-revision" } : {}),
     ...(previous?.completedSlides ? { completedSlides: previous.completedSlides } : {}),
     id: previous?.id ?? newId(), title, detail: data.detail.trim(), exam: data.exam, difficulty, day: data.day,
     priority: data.priority, total, unit, tram: form.elements.tram.checked, progress,
     after: previous?.after ?? [], note: previous?.note ?? "",
-    reward: previous && (previous.difficulty === difficulty || done(previous)) ? previous.reward : assignReward(difficulty, previous?.id)
+    reward: revision ? "Crown Station" :
+      previous && (previous.difficulty === difficulty || done(previous)) ? previous.reward : assignReward(difficulty, previous?.id)
   };
   const newlyDone = done(task) && previous && !done(previous);
   const journal = newlyDone ? [...state.journal, journalEntry(task, task.reward)] : state.journal;
@@ -549,7 +577,8 @@ function quickButton(task, compact = false) {
 }
 
 function taskMeter(task) {
-  const amount = task.progress / task.total * 100;
+  const progress = isRecallReview(task) ? window.flashcards.counts(task.id) : task;
+  const amount = progress.total ? progress.progress / progress.total * 100 : 0;
   return '<span class="task-meter" aria-hidden="true"><i style="width:' + amount + '%"></i></span>';
 }
 

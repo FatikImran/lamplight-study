@@ -187,3 +187,9 @@ body[data-menu-open] .train-display,body[data-menu-open] .train-hint{display:non
 body[data-menu-open] .recall-cards{display:none}
 @media(max-width:720px){.recall-cards{bottom:90px}.cards-tucked{bottom:12px}.train-hint{display:none}}
 @media(prefers-reduced-motion:reduce){.recall-card-revealed{animation:none}}
+.recall-milestones{margin-top:10px;font-size:12px;color:#604235}
+.recall-milestones summary{cursor:pointer}
+.recall-milestones ol{display:grid;grid-template-columns:repeat(auto-fill,minmax(30px,1fr));gap:4px;list-style:none;margin:6px 0 0;padding:0;max-height:90px;overflow:auto}
+.recall-milestones li{display:grid;place-items:center;padding:1px 2px;border:1px solid #bfa17e;border-radius:4px}
+.recall-milestones .milestone-reached{background:#73503b;color:#fff3de}
+#vocab-revision-preset[aria-pressed=true]{border-color:#d3ae72;color:#ffdfa3}
