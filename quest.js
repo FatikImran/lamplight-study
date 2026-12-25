@@ -54,6 +54,8 @@ window.vocabQuest = (() => {
   let finale = false;
   let lecture = null;
   let recall = false;
+  let slideQueue = [];
+  let slideAlarm;
 
   const paceKey = (number) => lecture ? (lecture.atlas ? lecture.id + ":" : "slide:") + number : number;
 
@@ -78,6 +80,10 @@ window.vocabQuest = (() => {
 
   function persist() {
     if (list && !recall) saved.lists[paceKey(list)] = { ...pace };
+    clearTimeout(slideAlarm);
+    if (slideQueue.length && lecture?.atlas && list && pace.started !== null) {
+      slideAlarm = setTimeout(() => repaint(performance.now()), Math.ceil(pace.minutes * 60000 - seconds() * 1000));
+    }
     try {
       localStorage.setItem(storageKey, JSON.stringify(saved));
       if (lookup(".quest-storage")) lookup(".quest-storage").hidden = true;
@@ -107,6 +113,12 @@ window.vocabQuest = (() => {
 
   function mount(next, onFinish, allComplete, slideTrack = null, recallReview = false) {
     finishCallback = onFinish;
+    if (!slideTrack?.atlas || allComplete) slideQueue = [];
+    else if (slideQueue.length) {
+      slideQueue = slideQueue.filter((number) => !slideTrack.completed.includes(number));
+      next = slideQueue[0] ?? next;
+    }
+    const startQueuedSlide = slideQueue.length && next !== list;
     if (next === list && allComplete === finale && recallReview === recall && slideTrack?.id === lecture?.id &&
         (!slideTrack || slideTrack.completed.join(",") === lecture.completed.join(","))) {
       lecture = slideTrack;
@@ -153,6 +165,10 @@ window.vocabQuest = (() => {
       return;
     }
     pace = restorePace(next);
+    if (startQueuedSlide) {
+      pace = { ...pace, elapsed: 0, started: Date.now() };
+      persist();
+    }
     const chapter = lecture?.atlas ? { title: "Restore the Star Atlas", project: "The Star Atlas" } :
       lecture ? { title: "Light the Lecture Hall", project: "The Lecture Hall", zone: "HCI" } : chapterFor(next);
     const words = next === 26 ? "250 words · Final list" : "50 words";
@@ -178,7 +194,9 @@ window.vocabQuest = (() => {
         '<li' + (index === chapter.stage ? ' aria-current="step"' : '') + '><span aria-hidden="true">' +
         (index < chapter.stage ? '✓' : index === chapter.stage ? '◆' : '◇') + '</span> ' + project + '</li>').join("") + '</ol>' +
       (nextArea ? '<small>Next area · ' + nextArea.zone + ' · List ' + ((chapter.area + 1) * 5 + 1) + '</small>' : '') + '</div>') +
-      '<div class="quest-controls"><div class="quest-buttons"><button class="outline quest-play" type="button">Start</button><button class="outline quest-reset" type="button">Reset pace</button></div>' +
+      '<div class="quest-controls"><div class="quest-buttons"><button class="outline quest-play" type="button">Start</button>' +
+      (lecture?.atlas ? '<button class="outline quest-sequence" type="button">Start all</button>' : '') +
+      '<button class="outline quest-reset" type="button">Reset pace</button></div>' +
       '<div class="quest-scrub"><label for="quest-seek">Adjust pace <span class="quest-clock"></span></label>' +
       '<input type="range" min="0" max="1000" value="0" id="quest-seek"></div><button class="gold quest-finish" type="button">Finish ' +
       (lecture ? 'slide ' : 'list ') + next + '</button>' +
@@ -247,6 +265,13 @@ window.vocabQuest = (() => {
       pace.started = null;
       persist();
       if (lecture) void window.ambience.reward("slide-timer");
+      if (slideQueue.length) {
+        slideQueue.shift();
+        if (slideQueue.length) {
+          lecture.onSelect(slideQueue[0]);
+          return;
+        }
+      }
     }
     const active = pace.started !== null;
     const chapter = lecture ? { zone: lecture.atlas ? "Star Atlas" : "Lecture Hall" } : chapterFor(list);
@@ -264,6 +289,11 @@ window.vocabQuest = (() => {
     const playText = active ? "Pause" : elapsed > 0 ? "Resume" : "Start";
     if (play.textContent !== playText) play.textContent = playText;
     play.disabled = fraction >= 1;
+    const sequence = lookup(".quest-sequence");
+    if (sequence) {
+      const label = slideQueue.length ? "Stop auto-start" : "Start all";
+      if (sequence.textContent !== label) sequence.textContent = label;
+    }
     const hud = lookup(".quest-hud");
     const status = fraction >= 1 ? "Pace reached · finish when ready" :
       active ? chapter.zone + " · In motion" : elapsed ? "Paused" : "Ready to set out";
@@ -312,6 +342,18 @@ window.vocabQuest = (() => {
       repaint(performance.now());
     }
     if (button.matches(".quest-play")) setProgress(seconds(), pace.started === null);
+    if (button.matches(".quest-sequence")) {
+      if (slideQueue.length) {
+        slideQueue = [];
+        setProgress(seconds(), false);
+      } else {
+        slideQueue = Array.from({ length: 24 }, (_, index) => index + 1)
+          .filter((number) => !lecture.completed.includes(number));
+        if (slideQueue[0] === list) setProgress(0, true);
+        else lecture.onSelect(slideQueue[0]);
+        lookup(".quest-sequence")?.focus({ preventScroll: true });
+      }
+    }
     if (button.matches(".quest-reset")) setProgress(0, false);
     if (button.matches(".quest-motion")) {
       saved.motion = !motion();
@@ -339,7 +381,10 @@ window.vocabQuest = (() => {
     if (event.target.matches("#hci-slide")) {
       const number = Number(event.target.value);
       if (Number.isInteger(number) && number >= 1 && number <= 24 && !lecture.completed.includes(number)) {
+        slideQueue = [];
+        clearTimeout(slideAlarm);
         lecture.onSelect(number);
+        repaint(performance.now());
         lookup("#hci-slide")?.focus({ preventScroll: true });
       }
       return;
@@ -367,7 +412,7 @@ window.vocabQuest = (() => {
     if (!event.target.matches("#quest-seek")) return;
     lastScrub = Date.now();
     pace.elapsed = event.target.valueAsNumber / 1000 * pace.minutes * 60;
-    pace.started = pace.started !== null && pace.elapsed < pace.minutes * 60 ? Date.now() : null;
+    pace.started = pace.started !== null && (slideQueue.length || pace.elapsed < pace.minutes * 60) ? Date.now() : null;
     repaint(performance.now());
     clearTimeout(scrubTimer);
     scrubTimer = setTimeout(persist, 125);
